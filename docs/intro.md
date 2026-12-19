@@ -2,12 +2,12 @@
 
 **Stress, deformation and the classical constitutive equations of rheology, learned by computing in 16 executed notebooks with worked solutions.**
 
-```{figure} images/ch01_fig2.png
+```{figure} images/stress_ellipsoid.gif
 :name: fig-intro-hero
-:width: 90%
-:alt: Mohr circles and a section of the stress ellipsoid for the worked stress tensor of Chapter 1
+:width: 96%
+:alt: Animation of the traction vector on a turning cut plane tracing the Lamé stress ellipse alongside Mohr's circle
 
-**Chapter 1:** Mohr's circles of a stress state with principal stresses 1, 2 and 4 kPa, and the section of its stress ellipsoid.
+**Chapter 1 in motion:** as a cut plane turns about a principal axis (principal stresses 4 and 1 kPa in the plane of the figure), the traction vector $\mathbf{t} = \mathbf{n}\cdot\mathbf{T}$ traces the Lamé stress ellipse while its normal and shear components trace Mohr's circle at angle $2\theta$.
 ```
 
 Every constitutive law in rheology connects a stress to a deformation. This book builds the laws from the beginning and computes each of them with `rheoconst`, a compact NumPy package, so that every formula meets an independent check.
@@ -21,6 +21,24 @@ Every constitutive law in rheology connects a stress to a deformation. This book
 - **From the beginning:** [Chapter 1 (the stress tensor)](../notebooks/part1_elastic_solid/01_stress_tensor.ipynb).
 - **Reference pages:** [Notation](notation.md) · [Independent checks](errata_check.md) · [References](references.md).
 - **Run interactively:** launch any chapter or worked-solution notebook in Google Colab through its top-of-page badge, or browse the source repository on [GitHub](https://github.com/ktwyw/rheology-constitutive-laws).
+
+## Physics in motion
+
+```{figure} images/startup_overshoot.gif
+:name: fig-intro-overshoot
+:width: 96%
+:alt: Animation of start-up of shear of a single Giesekus mode across four Weissenberg numbers
+
+**Chapter 16:** start-up of steady shear for a single Giesekus mode ($\alpha = 0.3$) across four Weissenberg numbers. Shear-stress overshoot grows and shifts to shorter times as $\mathrm{Wi}$ increases, while first normal-stress overshoot peaks at roughly twice the shear strain.
+```
+
+```{figure} images/lodge_memory.gif
+:name: fig-intro-lodge
+:width: 96%
+:alt: Animation of uniaxial extensional strain hardening of a five-mode Lodge liquid synchronized with the deforming material element
+
+**Chapter 14:** a five-mode Lodge rubber-like liquid stretched uniaxially at $\dot{\varepsilon} = 0.5\ \mathrm{s}^{-1}$. The transient extensional viscosity $\eta_E^+(t)$ departs upward from the linear Trouton envelope $3\eta^+(t)$ within the first unit of Hencky strain.
+```
 
 ## Chapters and worked solutions
 
@@ -64,10 +82,10 @@ Every constitutive law in rheology connects a stress to a deformation. This book
 
 - **The Computational Rheology Trilogy:** [Volume I](https://github.com/ktwyw/computational-rheology-fundamentals) · [Volume II](https://github.com/ktwyw/computational-rheology-applied) · [Volume III](https://github.com/ktwyw/computational-rheology-advanced)
 - **Measurement and microstructure companions:** [rheometry-by-computing](https://github.com/ktwyw/rheometry-by-computing) (Macosko Ch. 5–8) · [rheology-complex-fluids](https://github.com/ktwyw/rheology-complex-fluids) (Macosko Ch. 10–11)
-- **Polymer processing and soft matter:** [sheet-die-design](https://github.com/ktwyw/sheet-die-design) · [screw-extrusion](https://github.com/ktwyw/screw-extrusion) · [melt-printing](https://github.com/ktwyw/melt-printing) · [onsager-variational-methods](https://github.com/ktwyw/onsager-variational-methods)
+- **Polymer processing, soft matter and optimisation:** [sheet-die-design](https://github.com/ktwyw/sheet-die-design) · [screw-extrusion](https://github.com/ktwyw/screw-extrusion) · [melt-printing](https://github.com/ktwyw/melt-printing) · [onsager-variational-methods](https://github.com/ktwyw/onsager-variational-methods) · [engbayesopt](https://github.com/ktwyw/engbayesopt)
 
 ## Author and license
 
-**Yanwei Wang** · Department of Chemical and Materials Engineering, School of Engineering, Nazarbayev University, Astana, Kazakhstan · [yanwei.wang@nu.edu.kz](mailto:yanwei.wang@nu.edu.kz) · [NU Research Portal](https://research.nu.edu.kz/en/persons/yanwei-wang/) · ORCID [0000-0002-8488-9833](https://orcid.org/0000-0002-8488-9833)
+**Yanwei Wang** · Department of Chemical and Materials Engineering, School of Engineering, Nazarbayev University, Astana, Kazakhstan · [yanwei.wang@nu.edu.kz](mailto:yanwei.wang@nu.edu.kz) · [NU Research Portal](https://research.nu.edu.kz/en/persons/yanwei-wang/) · ORCID [0000-0002-8488-9833](https://orcid.org/0000-0002-8488-9833) · GitHub [@ktwyw](https://github.com/ktwyw)
 
 Source repository: [github.com/ktwyw/rheology-constitutive-laws](https://github.com/ktwyw/rheology-constitutive-laws). Code is licensed under the [MIT License](https://github.com/ktwyw/rheology-constitutive-laws/blob/main/LICENSE); text, figures and notebook outputs under [CC BY 4.0](https://github.com/ktwyw/rheology-constitutive-laws/blob/main/DATA_LICENSE.md).

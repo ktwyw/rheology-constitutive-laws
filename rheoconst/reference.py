@@ -578,6 +578,8 @@ def factorable_shear_quad(t: float, rate: float, G, lam, damping) -> tuple[float
 
     from .lve import memory_function, relaxation_modulus
 
+    if t <= 0.0:
+        return 0.0, 0.0
     out = []
     for power in (1, 2):
         def integrand(u, power=power):
@@ -593,6 +595,9 @@ def factorable_uniaxial_quad(t: float, rate: float, G, lam, damping, alpha: floa
     from scipy.integrate import quad
 
     from .lve import memory_function, relaxation_modulus
+
+    if t <= 0.0:
+        return 0.0
 
     def kernel(s):
         stretch = np.exp(rate * s)
@@ -665,6 +670,8 @@ def kernel_startup_quad(t: float, L, G, lam, kernel) -> np.ndarray:
     from .lve import memory_function, relaxation_modulus
 
     L = np.asarray(L, float)
+    if t <= 0.0:
+        return float(relaxation_modulus(0.0, G, lam)) * strain_measure(np.eye(3), kernel)
 
     def S(s):
         F = expm(L * s)
@@ -683,4 +690,6 @@ def steady_root_scipy(rate_function, L, eta0: float, lam: float, guess=None) -> 
     G = eta0 / lam
     x0 = (eta0 * (L + L.T) if guess is None else np.asarray(guess, float)).ravel() / G
     sol = root(lambda y: rate_function(G * y.reshape(3, 3), L, eta0, lam).ravel() * lam / G, x0, method="hybr", tol=1e-13)
+    if not sol.success:
+        return np.full((3, 3), np.nan)
     return G * sol.x.reshape(3, 3)

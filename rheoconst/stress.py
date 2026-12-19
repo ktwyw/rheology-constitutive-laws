@@ -81,9 +81,10 @@ def rod_plane_stress(sigma, theta):
     ``theta`` is the angle between the plane normal and the axis of the rod.  Returns
     ``(sigma cos^2 theta, sigma sin theta cos theta)``; the shear stress is the magnitude.
     """
-    theta = np.asarray(theta, dtype=float)
-    c, s = np.cos(theta), np.sin(theta)
-    return sigma * c**2, np.abs(sigma * s * c)
+    sigma_arr = np.asarray(sigma, dtype=float)
+    theta_arr = np.asarray(theta, dtype=float)
+    c, s = np.cos(theta_arr), np.sin(theta_arr)
+    return sigma_arr * c**2, np.abs(sigma_arr * s * c)
 
 
 def symmetric_part(T) -> np.ndarray:
@@ -151,8 +152,13 @@ def characteristic_roots(i1: float, i2: float, i3: float) -> np.ndarray:
 
 
 def principal_stresses(T) -> np.ndarray:
-    """Principal stresses of a symmetric tensor in ascending order, from its three invariants."""
-    return characteristic_roots(*invariants(symmetric_part(T)))
+    """Principal stresses of a symmetric tensor in ascending order, from its deviatoric invariants."""
+    S = symmetric_part(T)
+    a = float(np.trace(S)) / 3.0
+    dev = S - a * np.eye(3)
+    i2_dev = -0.5 * float(np.trace(dev @ dev))
+    i3_dev = float(np.linalg.det(dev))
+    return a + characteristic_roots(0.0, i2_dev, i3_dev)
 
 
 def jacobi_eigh(T, tol: float = 1e-14, max_sweeps: int = 50):
@@ -164,19 +170,23 @@ def jacobi_eigh(T, tol: float = 1e-14, max_sweeps: int = 50):
     """
     A = symmetric_part(T).copy()
     V = np.eye(3)
-    scale = max(float(np.linalg.norm(A)), 1e-300)
+    dev_scale = max(
+        float(np.linalg.norm(A - np.trace(A) / 3.0 * np.eye(3))),
+        1e-15 * float(np.linalg.norm(A)),
+        1e-300,
+    )
     history = []
     for _ in range(max_sweeps):
         off = float(np.sqrt(2.0 * (A[0, 1] ** 2 + A[0, 2] ** 2 + A[1, 2] ** 2)))
         history.append(off)
-        if off <= tol * scale:
+        if off == 0.0 or off <= tol * dev_scale:
             break
         for p, q in ((0, 1), (0, 2), (1, 2)):
             if A[p, q] == 0.0:
                 continue
             theta = (A[q, q] - A[p, p]) / (2.0 * A[p, q])
-            t = np.sign(theta) / (abs(theta) + np.sqrt(theta**2 + 1.0)) if theta != 0.0 else 1.0
-            c = 1.0 / np.sqrt(t**2 + 1.0)
+            t = np.sign(theta) / (abs(theta) + np.hypot(theta, 1.0)) if theta != 0.0 else 1.0
+            c = 1.0 / np.hypot(t, 1.0)
             s = t * c
             J = np.eye(3)
             J[p, p] = J[q, q] = c
@@ -193,8 +203,8 @@ def rotate(T, Q) -> np.ndarray:
     """Components of ``T`` in a rotated coordinate system: ``Q T Q^T`` with ``Q`` orthogonal (rows are new axes)."""
     T = _as_tensor(T)
     Q = np.asarray(Q, dtype=float)
-    if not np.allclose(Q @ Q.T, np.eye(3), atol=1e-12):
-        raise ValueError("Q must be orthogonal")
+    if Q.shape != (3, 3) or not np.allclose(Q @ Q.T, np.eye(3), atol=1e-12):
+        raise ValueError("Q must be an orthogonal (3, 3) matrix")
     return Q @ T @ Q.T
 
 
@@ -204,12 +214,17 @@ def mohr_extremes(sigma) -> dict:
     ``sigma`` are the three principal stresses.  The largest shear stress is half the difference between the
     largest and smallest of them.
     """
-    s = np.sort(np.asarray(sigma, dtype=float))
+    arr = np.asarray(sigma, dtype=float)
+    if arr.shape != (3,):
+        raise ValueError("sigma must have shape (3,)")
+    s = np.sort(arr)
     return {"max_normal": s[2], "min_normal": s[0], "max_shear": 0.5 * (s[2] - s[0])}
 
 
 def plane_rotation(T, axis: int, angle) -> np.ndarray:
     """Tensor ``T`` seen from axes rotated by ``angle`` about coordinate axis ``axis`` (0, 1 or 2)."""
+    if isinstance(axis, (bool, np.bool_)) or axis not in (0, 1, 2):
+        raise ValueError("axis must be 0, 1 or 2")
     c, s = np.cos(angle), np.sin(angle)
     i, j = [(1, 2), (2, 0), (0, 1)][axis]
     Q = np.eye(3)
@@ -232,4 +247,7 @@ def principal_axes_shear(tau12: float, n1: float) -> tuple[float, float]:
 
 def stress_from_tractions(t1, t2, t3) -> np.ndarray:
     """Stress tensor from the tractions measured on the three coordinate planes: row ``i`` is the traction on plane ``i``."""
-    return np.array([t1, t2, t3], dtype=float)
+    T = np.array([t1, t2, t3], dtype=float)
+    if T.shape != (3, 3):
+        raise ValueError("each traction vector must have 3 components")
+    return T

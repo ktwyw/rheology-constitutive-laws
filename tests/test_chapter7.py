@@ -54,9 +54,9 @@ def test_buckingham_reiner_against_quadrature_and_limits():
     assert pl.buckingham_reiner(15.0, R, TY, EP) == pytest.approx(0.0)
     assert pl.tube_flow_rate(15.0, R, lambda t: pl.bingham_rate(t, TY, EP), TY) == 0.0
     assert pl.buckingham_reiner(1e6, R, TY, EP) == pytest.approx(np.pi * R**3 * 1e6 / (4 * EP), rel=1e-4)
-    eps = np.array([1e-4, 1e-3])
+    eps = np.array([1e-5, 1e-4])
     q = pl.buckingham_reiner(TY * (1 + eps), R, TY, EP)
-    assert np.log(q[1] / q[0]) / np.log(10.0) == pytest.approx(2.0, abs=0.01)
+    assert np.log(q[1] / q[0]) / np.log(10.0) == pytest.approx(2.0, abs=1e-4)
 
 
 def test_herschel_bulkley_tube_flow():

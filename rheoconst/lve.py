@@ -26,14 +26,33 @@ __all__ = [
 ]
 
 
+def _maxwell_kernels(x) -> tuple[np.ndarray, np.ndarray]:
+    """Overflow-safe rational Maxwell kernels ``x^2/(1 + x^2)`` and ``x/(1 + x^2)``."""
+    x = np.asarray(x, dtype=float)
+    big = np.abs(x) > 1.0
+    xs = np.where(big, 0.0, x)
+    inv = np.where(big, 1.0 / np.where(big, x, 1.0), 0.0)
+    k1 = np.where(big, 1.0 / (1.0 + inv * inv), (xs * xs) / (1.0 + xs * xs))
+    k2 = np.where(big, inv / (1.0 + inv * inv), xs / (1.0 + xs * xs))
+    return k1, k2
+
+
+def _phi0(z) -> np.ndarray:
+    """Cancellation-free ``(1 - exp(-z))/z`` for arbitrary scalar or array ``z``."""
+    z = np.asarray(z, dtype=float)
+    small = np.abs(z) <= 1e-7
+    zs = np.where(small, 1.0, z)
+    return np.where(small, 1.0 - z * (0.5 - z * (1.0 / 6.0 - z / 24.0)), -np.expm1(-zs) / zs)
+
+
 def modes(G, lam) -> tuple[np.ndarray, np.ndarray]:
     """Return validated mode arrays ``(G, lam)``: equal length, relaxation times positive, moduli not negative."""
     G = np.atleast_1d(np.asarray(G, float))
     lam = np.atleast_1d(np.asarray(lam, float))
-    if G.shape != lam.shape or G.ndim != 1:
-        raise ValueError("G and lam must be one-dimensional arrays of equal length")
-    if np.any(lam <= 0) or np.any(G < 0):
-        raise ValueError("relaxation times must be positive and moduli must not be negative")
+    if G.shape != lam.shape or G.ndim != 1 or G.size == 0:
+        raise ValueError("G and lam must be non-empty one-dimensional arrays of equal length")
+    if not (np.all(np.isfinite(G)) and np.all(np.isfinite(lam))) or np.any(lam <= 0) or np.any(G < 0):
+        raise ValueError("relaxation times must be finite positive and moduli must be finite non-negative")
     return G, lam
 
 

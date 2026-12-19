@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .lve import _maxwell_kernels
 from .matfunc import dynamic_moduli
 
 __all__ = [
@@ -33,7 +34,8 @@ __all__ = [
 def kernel_matrix(omega, lam) -> np.ndarray:
     """Matrix ``K`` of shape ``(2M, N)`` with ``[G'; G''] = K @ G_modes`` for the relaxation times ``lam``."""
     x = np.asarray(omega, float)[:, None] * np.asarray(lam, float)[None, :]
-    return np.vstack([x**2 / (1.0 + x**2), x / (1.0 + x**2)])
+    k1, k2 = _maxwell_kernels(x)
+    return np.vstack([k1, k2])
 
 
 def relative_system(omega, Gp, Gpp, lam) -> tuple[np.ndarray, np.ndarray]:
@@ -69,9 +71,11 @@ def nnls(A, b, tol: float = 1e-12, max_iter: int | None = None) -> np.ndarray:
     x = np.zeros(n)
     w = A.T @ (b - A @ x)
     it = 0
-    while (~passive).any() and w[~passive].max() > tol * max(1.0, np.abs(A.T @ b).max()):
-        j = np.argmax(np.where(~passive, w, -np.inf))
+    blocked = np.zeros(n, bool)
+    while (~passive & ~blocked).any() and w[~passive & ~blocked].max() > tol * max(1.0, np.abs(A.T @ b).max()):
+        j = int(np.argmax(np.where(~passive & ~blocked, w, -np.inf)))
         passive[j] = True
+        dropped_new = False
         while True:
             it += 1
             s = np.zeros(n)
@@ -79,10 +83,19 @@ def nnls(A, b, tol: float = 1e-12, max_iter: int | None = None) -> np.ndarray:
             if s[passive].min() > 0 or it > max_iter:
                 break
             bad = passive & (s <= 0)
+            zero_step = bad & (x <= tol)
+            if np.any(zero_step):
+                # Column truncated by lstsq rank threshold at x == 0: drop and block to prevent 0/0 or cycling
+                passive[zero_step] = False
+                blocked[zero_step] = True
+                dropped_new = True
+                break
             alpha = np.min(x[bad] / (x[bad] - s[bad]))
             x = x + alpha * (s - x)
             passive &= x > tol
-        x = s
+        if not dropped_new and passive.any() and s[passive].min() > 0:
+            x = s
+            blocked[:] = False
         w = A.T @ (b - A @ x)
         if it > max_iter:
             break
@@ -98,6 +111,8 @@ def fit_nonnegative(omega, Gp, Gpp, lam) -> np.ndarray:
 
 def second_difference(n: int) -> np.ndarray:
     """Second-difference operator of shape ``(n - 2, n)``."""
+    if n < 3:
+        raise ValueError("second_difference requires at least 3 modes")
     L = np.zeros((n - 2, n))
     for i in range(n - 2):
         L[i, i:i + 3] = (1.0, -2.0, 1.0)
@@ -106,8 +121,10 @@ def second_difference(n: int) -> np.ndarray:
 
 def _scales(omega, Gp, Gpp, lam):
     """Reference modulus for each mode: the measured ``|G*|`` interpolated at ``omega = 1/lam`` (clamped to the window)."""
+    log_w = np.log(np.asarray(omega, float))
     mag = np.hypot(np.asarray(Gp, float), np.asarray(Gpp, float))
-    return np.exp(np.interp(-np.log(lam), np.log(omega), np.log(mag)))
+    order = np.argsort(log_w)
+    return np.exp(np.interp(-np.log(lam), log_w[order], np.log(mag)[order]))
 
 
 def fit_regularised(omega, Gp, Gpp, lam, alpha: float, nonnegative: bool = True):
@@ -116,6 +133,8 @@ def fit_regularised(omega, Gp, Gpp, lam, alpha: float, nonnegative: bool = True)
     The mode moduli are divided by reference moduli ``s`` (the measured ``|G*|`` at ``omega = 1/lam``) so that the
     penalty acts on relative variations between neighbouring modes.  Returns ``(g, residual_norm, penalty_norm)``.
     """
+    if not np.isfinite(alpha) or alpha < 0.0:
+        raise ValueError("regularisation parameter alpha must be finite and non-negative")
     lam = np.asarray(lam, float)
     A, b = relative_system(omega, Gp, Gpp, lam)
     s = _scales(np.asarray(omega, float), Gp, Gpp, lam)
@@ -134,12 +153,21 @@ def l_curve(omega, Gp, Gpp, lam, alphas, nonnegative: bool = True) -> tuple[np.n
 
 
 def l_curve_corner(residual, penalty) -> int:
-    """Index of the corner of an L-curve: the point of largest curvature of ``log(penalty)`` against ``log(residual)``."""
-    x, y = np.log(np.asarray(residual, float)), np.log(np.asarray(penalty, float))
+    """Index of the corner of an L-curve: the point of largest convex curvature of ``log(penalty)`` against ``log(residual)``."""
+    res_arr = np.maximum(np.asarray(residual, float), 1e-300)
+    pen_arr = np.maximum(np.asarray(penalty, float), 1e-300)
+    if res_arr.size < 3 or res_arr.shape != pen_arr.shape:
+        raise ValueError("residual and penalty must have equal length >= 3")
+    x, y = np.log(res_arr), np.log(pen_arr)
     dx, dy = np.gradient(x), np.gradient(y)
     ddx, ddy = np.gradient(dx), np.gradient(dy)
-    curvature = (dx * ddy - dy * ddx) / (dx**2 + dy**2) ** 1.5
-    return int(np.argmax(np.abs(curvature[1:-1])) + 1)
+    orient = 1.0 if x[-1] >= x[0] else -1.0
+    denom = np.maximum(dx**2 + dy**2, 1e-30) ** 1.5
+    curvature = orient * (dx * ddy - dy * ddx) / denom
+    interior = curvature[1:-1]
+    if np.any(interior > 0.0):
+        return int(np.argmax(interior) + 1)
+    return int(np.argmax(np.abs(interior)) + 1)
 
 
 def relative_rms(omega, Gp, Gpp, G, lam) -> float:
@@ -156,10 +184,9 @@ def modulus_residuals(p, omega, Gp, Gpp) -> tuple[np.ndarray, np.ndarray]:
     data = np.concatenate([np.asarray(Gp, float), np.asarray(Gpp, float)])
     n = p.size // 2
     G, lam = np.exp(p[:n]), np.exp(p[n:])
-    x = omega[:, None] * lam[None, :]
-    k1, k2 = x**2 / (1 + x**2), x / (1 + x**2)
+    k1, k2 = _maxwell_kernels(omega[:, None] * lam[None, :])
     r = np.concatenate([k1 @ G, k2 @ G]) / data - 1.0
-    dk1, dk2 = 2 * x**2 / (1 + x**2) ** 2, x * (1 - x**2) / (1 + x**2) ** 2          # derivatives with respect to ln(lam)
+    dk1, dk2 = 2.0 * k1 * (1.0 - k1), k2 * (1.0 - 2.0 * k1)          # derivatives with respect to ln(lam)
     J = np.hstack([np.vstack([k1 * G, k2 * G]), np.vstack([dk1 * G, dk2 * G])]) / data[:, None]
     return r, J
 
@@ -170,7 +197,10 @@ def fit_nonlinear(omega, Gp, Gpp, G_init, lam_init, iterations: int = 300, tol: 
     The residuals are the relative deviations of ``G'`` and ``G''`` (see :func:`modulus_residuals`).  Returns
     ``(G, lam, rms, n_iter)`` with the modes sorted by relaxation time.
     """
-    p = np.concatenate([np.log(np.asarray(G_init, float)), np.log(np.asarray(lam_init, float))])
+    g0, l0 = np.asarray(G_init, float), np.asarray(lam_init, float)
+    if g0.shape != l0.shape or g0.size == 0 or np.any(g0 <= 0.0) or np.any(l0 <= 0.0):
+        raise ValueError("G_init and lam_init must be non-empty positive arrays of equal shape")
+    p = np.concatenate([np.log(g0), np.log(l0)])
     n = p.size // 2
     r, J = modulus_residuals(p, omega, Gp, Gpp)
     cost, mu, n_iter = r @ r, 1e-3, 0

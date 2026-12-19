@@ -49,7 +49,7 @@ def test_notebook_execution_metadata_and_unique_ids():
     """Every notebook is nbformat >= 4.5, freshly executed, with unique cell IDs and zero errors/stderr."""
     seen_ids: set[str] = set()
     total_pngs = 0
-    neg_zero_re = re.compile(r"(?<![\d.])-0\.0+(?!\d)")
+    neg_zero_re = re.compile(r"(?<![\d.])-0(?:\.0+)?(?![\d.])")
 
     for path in _all_notebooks():
         nb = nbformat.read(path, as_version=4)
@@ -260,6 +260,15 @@ def test_visuals_links_myst_toc_and_metadata_consistency():
         gct = raw[13 : 13 + 3 * gct_len]
         has_pure_white = any(gct[3 * i : 3 * i + 3] == b"\xff\xff\xff" for i in range(gct_len))
         assert has_pure_white, f"{name}: global color table lacks exact #ffffff white entry"
+        try:
+            from PIL import Image
+        except ModuleNotFoundError:
+            pass
+        else:
+            with Image.open(p) as im:
+                assert im.convert("RGB").getpixel((0, 0)) == (255, 255, 255), (
+                    f"{name}: top-left background pixel is not pure #ffffff"
+                )
 
     # Verify all local Markdown links, <img src>, and MyST {figure} paths in top-level & docs markdown
     link_re = re.compile(r"(?:!\[[^\]]*\]|\[[^\]]*\])\(([^)#]+)(?:#[^)]*)?\)")
@@ -279,6 +288,9 @@ def test_visuals_links_myst_toc_and_metadata_consistency():
         assert doc.is_file(), f"Missing {doc_rel}"
         text = doc.read_text(encoding="utf-8")
         assert "ktwyw/dpl" not in text, f"{doc_rel}: do not link private repository ktwyw/dpl"
+        assert not re.search(r"\]\(https://doi\.org/10\.1016/[^)\s]*\(", text), (
+            f"{doc_rel}: unencoded '(' inside Elsevier 10.1016 DOI URL breaks Markdown link parsing"
+        )
         targets = link_re.findall(text) + img_re.findall(text) + fig_re.findall(text)
         for target in targets:
             target = target.strip()
@@ -302,6 +314,9 @@ def test_visuals_links_myst_toc_and_metadata_consistency():
                 collect_toc(entry["children"])
 
     collect_toc(myst_cfg["project"]["toc"])
+    top_titles = [entry.get("title") for entry in myst_cfg["project"]["toc"] if "title" in entry]
+    assert "Worked Solutions" in top_titles, "myst.yml must group solutions under 'Worked Solutions'"
+    assert "Appendices" in top_titles, "myst.yml must group reference pages under 'Appendices'"
     assert (ROOT / myst_cfg["site"]["options"]["style"]).is_file(), "myst.yml custom stylesheet missing"
     assert len(toc_files) == 2 * N_CHAPTERS + 4, f"Expected {2 * N_CHAPTERS + 4} TOC entries, found {len(toc_files)}"
     for rel in toc_files:

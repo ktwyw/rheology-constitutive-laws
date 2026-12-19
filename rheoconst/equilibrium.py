@@ -59,15 +59,16 @@ def torsion_mooney_rivlin(kappa: float, R: float, C1: float, C2: float) -> tuple
     return np.pi * (C1 + C2) * kappa * R**4, -0.5 * np.pi * (C1 + 2.0 * C2) * kappa**2 * R**4
 
 
-def torsion_radial_stress(r, kappa: float, R: float, model, order: int = 40) -> np.ndarray:
+def torsion_radial_stress(r, kappa: float, R: float, model, order: int = 40):
     """Radial stress ``T_rr(r) = -int_r^R (N1 + N2)/r' dr'`` in a twisted rod with a free lateral surface."""
-    r = np.atleast_1d(np.asarray(r, float))
-    out = np.empty_like(r)
-    for k, rk in enumerate(r):
-        x, w = gauss_nodes(rk, R, order)
+    scalar = np.ndim(r) == 0
+    r_arr = np.atleast_1d(np.asarray(r, float))
+    out = np.empty_like(r_arr)
+    for k, rk in enumerate(r_arr):
+        x, w = gauss_nodes(abs(float(rk)), R, order)
         _, n1, n2 = shear(kappa * x, model)
         out[k] = -np.sum(w * (n1 + n2) / x)
-    return out
+    return float(out[0]) if scalar else out
 
 
 def tube_pressure_thin(lam, model, H0: float, R0: float):
@@ -84,6 +85,8 @@ def sphere_pressure_thin(lam, model, H0: float, R0: float):
 
 def tube_outer_radius(a: float, A: float, B: float) -> float:
     """Present outer radius of an incompressible tube of fixed length with reference radii ``A < B`` and inner radius ``a``."""
+    if not (np.isfinite(a) and np.isfinite(A) and np.isfinite(B) and a > 0.0 and 0.0 < A < B):
+        raise ValueError("require positive radii with 0 < A < B and a > 0")
     return float(np.sqrt(B**2 - A**2 + a**2))
 
 
@@ -108,16 +111,30 @@ def tube_pressure_thick_neo_hookean(a: float, A: float, B: float, G: float) -> f
 
 def bisect(func, lo: float, hi: float, tol: float = 1e-13, max_iter: int = 200) -> float:
     """Root of ``func`` between ``lo`` and ``hi`` (opposite signs) by bisection."""
-    flo, fhi = func(lo), func(hi)
-    if flo * fhi > 0:
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        raise ValueError("lo and hi must be finite")
+    if lo > hi:
+        lo, hi = hi, lo
+    flo, fhi = float(func(lo)), float(func(hi))
+    if not (np.isfinite(flo) and np.isfinite(fhi)):
+        raise ValueError("func(lo) and func(hi) must be finite")
+    if flo == 0.0:
+        return float(lo)
+    if fhi == 0.0:
+        return float(hi)
+    if np.sign(flo) * np.sign(fhi) > 0:
         raise ValueError("the function must change sign between lo and hi")
     for _ in range(max_iter):
         mid = 0.5 * (lo + hi)
-        fm = func(mid)
-        if flo * fm <= 0:
+        fm = float(func(mid))
+        if not np.isfinite(fm):
+            raise ValueError("func returned non-finite value during bisection")
+        if fm == 0.0:
+            return float(mid)
+        if np.sign(flo) * np.sign(fm) <= 0:
             hi = mid
         else:
             lo, flo = mid, fm
         if hi - lo <= tol * max(1.0, abs(mid)):
             break
-    return 0.5 * (lo + hi)
+    return float(0.5 * (lo + hi))

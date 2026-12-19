@@ -34,7 +34,7 @@ Or browse the executed notebooks on the [book site](https://ktwyw.github.io/rheo
 
 ## Status
 
-Complete (release `1.0.0`). All 16 chapter notebooks and their 16 solution notebooks are executed in fresh kernels at 180 DPI, and every model is compared with an independent calculation. The book covers Chapters 1 to 4 of the textbook in 16 chapters; their contents are summarised under [Roadmap](#roadmap).
+Complete (release `1.1.0`). All 16 chapter notebooks and their 16 solution notebooks are executed in fresh kernels at 180 DPI, and every model is compared with an independent calculation. The book covers Chapters 1 to 4 of the textbook in 16 chapters; their contents are summarised under [Roadmap](#roadmap).
 
 ## What the checks show
 
@@ -76,7 +76,7 @@ Complete (release `1.0.0`). All 16 chapter notebooks and their 16 solution noteb
 | Tensor law (Ch. 6) | $\boldsymbol\tau=2\eta(\dot\gamma)\mathbf D$ | rotated axes, 200 random flows | $7\times10^{-16}$ |
 | Bingham and Herschel–Bulkley tube flow (Ch. 7) | Eqs. (7.8) and (7.9) | Gauss quadrature of the general integral, 200 wall stresses | $3\times10^{-11}$ and $3\times10^{-13}$ |
 | Regularised model (Ch. 7) | Papanastasiou law with increasing $a$ | Buckingham–Reiner equation | difference falls as $1/a$, $1\times10^{-5}$ at 100 s |
-| Plug without a yield surface (Ch. 7) | plug radius $R\tau_y/\tau_w$, Eq. (7.6) | finite-volume solution with the regularised law | 3.43 against 3.40 mm (one cell) |
+| Plug without a yield surface (Ch. 7) | plug radius $R\tau_y/\tau_w$, Eq. (7.6) | finite-volume solution with the regularised law | 3.43 against 3.40 mm at 1 per cent rate threshold (ideal Eq. 7.6: 3.33 mm) |
 | Yield criterion (Ch. 7) | von Mises measure of the stress | rotated axes and added pressure, 200 flows | $9\times10^{-16}$ |
 | Fits (Ch. 7) | Bingham and Casson fits | 300 synthetic data sets with 2 per cent error | $\tau_y=20.01\pm0.27$ and $20.01\pm0.32$ Pa (true 20) |
 | Couette flow with viscous heating (Ch. 8) | exact solution, Eqs. (8.10) and (8.11) | finite differences for momentum and energy, Na from 0.1 to 1000 | second order; $6\times10^{-7}$ on 400 intervals |
@@ -122,7 +122,7 @@ Complete (release `1.0.0`). All 16 chapter notebooks and their 16 solution noteb
 | Orientation average (Ch. 15) | Currie's closed form | quadrature over the unit sphere | within 2.5 per cent in shear to a strain of 10 and in uniaxial extension |
 | Steady state (Ch. 16) | Newton's method with continuation from rest | closed forms for the Giesekus, Johnson–Segalman and White–Metzner models; library root finder for the others | $4\times10^{-14}$ or better over six decades of rate; $2\times10^{-16}$ |
 | Time integration (Ch. 16) | classical Runge–Kutta, 400 steps | adaptive library solver, start-up of shear for four models | $1\times10^{-8}$ or better; fourth order |
-| Low rates (Ch. 16) | all models at a dimensionless rate of 0.001 | second-order fluid limits | first normal stress coefficient to five digits; normal stress ratio equal to minus half the constant; Trouton ratio 3.002 to 3.003 |
+| Low rates (Ch. 16) | all models at a dimensionless rate of 0.001 | second-order fluid limits | first normal stress coefficient to five digits for five smooth models (0.9994 for White–Metzner); normal stress ratio equal to minus half the constant; Trouton ratio 3.002 to 3.003 |
 | Step strain (Ch. 16) | integration through a fast ramp | closed-form damping functions of the Larson and Johnson–Segalman models, Eq. (16.8) | four digits |
 | Spectrum (Ch. 16) | eight-mode Giesekus and Larson models | integral model of Chapter 12 in steady shear | viscosity within 14 and 8 per cent over five decades; extensional stress growth differs by up to a factor of ten |
 
@@ -130,7 +130,7 @@ Independent derivations and numerical checks of statements of Chapters 1 to 4 of
 
 ## Gallery
 
-All gallery panels are extracted from the executed 180-DPI chapter notebooks (`scripts/make_gallery.py`; the exported PNGs live in [`docs/images/`](docs/images)). The two animations are drawn from the package by `scripts/make_animations.py`.
+All gallery panels are extracted from the executed 180-DPI chapter notebooks (`scripts/make_gallery.py`; the exported PNGs live in [`docs/images/`](docs/images)). The three animations are drawn from the package by `scripts/make_animations.py`.
 
 <p align="center">
 <img src="docs/images/startup_overshoot.gif" width="720" alt="Animation: start-up of shear of one Giesekus mode at four rates, shear stress and first normal stress difference"><br>
@@ -257,7 +257,7 @@ print(t, sigma, st.invariants(T))
 | Chapter | Topics | Independent checks |
 |---|---|---|
 | [05. The velocity gradient and the Newtonian liquid](notebooks/part2_viscous_liquid/05_newtonian.ipynb) | velocity gradient, accumulated deformation in steady flows, rate of deformation and vorticity, invariants and the general shear rate, weak and strong flows, Newton's law in tensor form, extensional viscosities, dissipation, a thread under constant force | matrix exponential against SciPy and an ODE solver; rate of the Finger tensor; indifference to superposed rotation; dissipation against the work of surface tractions on a cube; Runge–Kutta solution of a thinning thread |
-| [06. Generalised Newtonian liquids: shear thinning in tubes and slits](notebooks/part2_viscous_liquid/06_generalized_newtonian.ipynb) | Reiner–Rivlin liquid and its wrong normal stresses, generalised Newtonian liquid, power-law, Cross, Carreau–Yasuda and Ellis models, tube and slit flow for any viscosity function, wall shear rate from flow data, pressure flow with sideways shearing | finite-volume momentum balance with iterated viscosity against integrals over the stress; wall shear rate recovered from computed capillary data; two-component shear flow by quadrature and by finite volumes; Newtonian and power-law limits |
+| [06. Generalised Newtonian liquids: shear thinning in tubes and slits](notebooks/part2_viscous_liquid/06_generalized_newtonian.ipynb) | Reiner–Rivlin liquid and its vanishing first normal stress difference, generalised Newtonian liquid, power-law, Cross, Carreau–Yasuda and Ellis models, tube and slit flow for any viscosity function, wall shear rate from flow data, pressure flow with sideways shearing | finite-volume momentum balance with iterated viscosity against integrals over the stress; wall shear rate recovered from computed capillary data; two-component shear flow by quadrature and by finite volumes; Newtonian and power-law limits |
 | [07. Plastic behaviour: liquids with a yield stress](notebooks/part2_viscous_liquid/07_plastic.ipynb) | Bingham model and the von Mises criterion, Herschel–Bulkley and Casson models, two-viscosity and Papanastasiou regularisation, plug flow in a tube, Buckingham–Reiner equation, whether a paste flows, dependence of the fitted yield stress on the range of data, viscosity depending on the third invariant | closed-form flow rates against quadrature; finite volumes with a regularised law approaching the Bingham limit; plug read from that solution; frame indifference of the yield criterion; recovery of constants from synthetic data |
 | [08. The energy balance: viscous heating and the temperature dependence of viscosity](notebooks/part2_viscous_liquid/08_energy_balance.ipynb) | energy equation with dissipation, Brinkman and Nahme–Griffith numbers, exponential, Arrhenius and WLF temperature laws, pressure dependence, Couette flow with viscous heating (exact solution), thermal runaway at controlled stress, adiabatic heating, tube flow with pressure-dependent viscosity | finite-difference solution of the coupled momentum and energy equations against the exact solution; overall energy balance; unsteady start-up to the steady state; small-Na expansion; numerical integration of the pressure in a tube |
 
@@ -376,7 +376,7 @@ If you use this book or `rheoconst` in teaching or research, please cite it usin
 @software{wang2026rheoconst,
   author  = {Wang, Yanwei},
   title   = {Rheology Constitutive Laws by Computing},
-  version = {1.0.0},
+  version = {1.1.0},
   year    = {2026},
   url     = {https://github.com/ktwyw/rheology-constitutive-laws}
 }

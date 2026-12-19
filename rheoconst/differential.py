@@ -126,8 +126,8 @@ def _newton(rate, L, eta0, lam, tau, iterations: int = 40, tol: float = 1e-13):
 
 
 def _admissible(tau, G, slip) -> bool:
-    """True if the structure tensor ``I + (1 - slip) tau/G`` is positive definite, as it is on the physical branch."""
-    return bool(np.linalg.eigvalsh(np.eye(3) + (1.0 - slip) * tau / G).min() > 0.0)
+    """True if the structure tensor ``I + (1 - slip) tau/G`` is positive semidefinite (allowing boundary ``c = 0`` at ``alpha = 1``)."""
+    return bool(np.linalg.eigvalsh(np.eye(3) + (1.0 - slip) * tau / G).min() > -1e-9)
 
 
 def steady_stress(rate, L, eta0: float, lam: float, growth: float = 1.25) -> np.ndarray:
@@ -168,6 +168,14 @@ def steady_shear(rate, shear_rate, eta0, lam):
     rates = np.atleast_1d(np.asarray(shear_rate, float))
     out = np.zeros((rates.size, 3))
     for i, r in enumerate(rates):
+        if r == 0.0:
+            # Evaluate slow-flow second-order limit cleanly via tiny probing rate 1e-6 / lam.max()
+            r_probe = 1e-6 / float(lam.max())
+            L = np.zeros((3, 3))
+            L[0, 1] = r_probe
+            tau = sum(steady_stress(rate, L, e, la) for e, la in zip(eta0, lam))
+            out[i] = float(np.sum(eta0)), (tau[0, 0] - tau[1, 1]) / r_probe**2, (tau[1, 1] - tau[2, 2]) / r_probe**2
+            continue
         L = np.zeros((3, 3))
         L[0, 1] = r
         tau = sum(steady_stress(rate, L, e, la) for e, la in zip(eta0, lam))
@@ -184,6 +192,9 @@ def steady_extension(rate, extension_rate, eta0, lam, m: float = -0.5):
     rates = np.atleast_1d(np.asarray(extension_rate, float))
     out = np.zeros(rates.size)
     for i, r in enumerate(rates):
+        if r == 0.0:
+            out[i] = 2.0 * (2.0 + m) * float(np.sum(eta0))
+            continue
         L = np.diag([r, m * r, -(1.0 + m) * r])
         tau = sum(steady_stress(rate, L, e, la) for e, la in zip(eta0, lam))
         out[i] = (tau[0, 0] - tau[2, 2]) / r
@@ -200,6 +211,9 @@ def step_shear_damping(rate, gamma, steps: int = 400) -> np.ndarray:
     gammas = np.atleast_1d(np.asarray(gamma, float))
     out = np.zeros(gammas.size)
     for i, g in enumerate(gammas):
+        if g == 0.0:
+            out[i] = 1.0
+            continue
         L = np.zeros((3, 3))
         L[0, 1] = g / 1e-6
         tau, h = np.zeros((3, 3)), 1e-6 / steps
@@ -214,24 +228,50 @@ def step_shear_damping(rate, gamma, steps: int = 400) -> np.ndarray:
 
 
 def giesekus_shear_exact(shear_rate, eta0: float, lam: float, alpha: float):
-    """Closed-form steady ``(eta, psi1, psi2)`` of the Giesekus model in shear (``0 < alpha < 1``)."""
+    """Closed-form steady ``(eta, psi1, psi2)`` of the Giesekus model in shear (``0 <= alpha <= 1``)."""
+    if not (0.0 <= alpha <= 1.0):
+        raise ValueError("Giesekus mobility factor alpha must lie in [0, 1]")
+    scalar = np.ndim(shear_rate) == 0
     w = lam * np.asarray(shear_rate, float)
     s = np.sqrt(1.0 + 16.0 * alpha * (1.0 - alpha) * w**2)
-    chi = np.sqrt(2.0 / (s + 1.0))                                    # chi^2 = (s - 1)/(8 alpha (1 - alpha) Wi^2), without cancellation
-    one_minus_chi = 16.0 * alpha * (1.0 - alpha) * w**2 / ((s + 1.0) ** 2 * (1.0 + chi))
-    f = one_minus_chi / (1.0 + (1.0 - 2.0 * alpha) * chi)
-    eta = eta0 * (1.0 - f) ** 2 / (1.0 + (1.0 - 2.0 * alpha) * f)
-    psi1 = 2.0 * eta0 * lam * f * (1.0 - alpha * f) / (w**2 * alpha * (1.0 - f))
-    psi2 = -eta0 * lam * f / w**2
+    chi = np.sqrt(2.0 / (s + 1.0))                                    # chi^2 = 2/(s + 1), without cancellation
+    # Factor out 2*(1 - alpha) so f = (alpha * q_w2 * w^2) / (alpha * q_w2 * w^2 + chi) has no 0/0 at w=0, alpha=0 or alpha=1
+    q_w2 = 8.0 / ((s + 1.0) ** 2 * (1.0 + chi))
+    q = alpha * q_w2 * w**2
+    den = q + chi
+    f = q / den
+    one_minus_f = chi / den
+    f_over_alpha_w2 = q_w2 / den
+    eta = eta0 * one_minus_f**2 / (1.0 + (1.0 - 2.0 * alpha) * f)
+    psi1 = 2.0 * eta0 * lam * q_w2 * (1.0 - alpha * f) / chi
+    psi2 = -eta0 * lam * alpha * f_over_alpha_w2 + 0.0
+    if scalar:
+        return float(eta), float(psi1), float(psi2)
     return eta, psi1, psi2
 
 
 def giesekus_uniaxial_exact(extension_rate, eta0: float, lam: float, alpha: float):
-    """Closed-form steady uniaxial extensional viscosity of the Giesekus model."""
+    """Closed-form steady uniaxial extensional viscosity of the Giesekus model (``0 <= alpha <= 1``)."""
+    if not (0.0 <= alpha <= 1.0):
+        raise ValueError("Giesekus mobility factor alpha must lie in [0, 1]")
+    scalar = np.ndim(extension_rate) == 0
     x = lam * np.asarray(extension_rate, float)
+    if alpha == 0.0:
+        ok = (x > -1.0) & (x < 0.5)
+        xs = np.where(ok, x, 0.0)
+        out = np.where(ok, 2.0 * eta0 / (1.0 - 2.0 * xs) + eta0 / (1.0 + xs), np.nan)
+        return float(out) if scalar else out
     b = 1.0 - 2.0 * alpha
-    root_a, root_b = np.sqrt(1.0 - 4.0 * b * x + 4.0 * x**2), np.sqrt(1.0 + 2.0 * b * x + x**2)
-    return eta0 / (2.0 * alpha) * (3.0 + (3.0 * x - 6.0 * b) / (root_a + root_b))      # (root_a - root_b)/x, without cancellation
+    root_a = np.sqrt(1.0 - 4.0 * b * x + 4.0 * x**2)
+    root_b = np.sqrt(1.0 + 2.0 * b * x + x**2)
+    # Citardauq rationalization avoids 0/0 as alpha -> 0 and cancellation at x -> 0
+    x_nz = np.where(x == 0.0, 1.0, x)
+    c_a = 1.0 - 2.0 * x
+    term_a = np.where(c_a >= 0.0, 4.0 / (c_a + root_a), (root_a - c_a) / (2.0 * alpha * x_nz))
+    c_b = 1.0 + x
+    term_b = np.where(c_b >= 0.0, 2.0 / (c_b + root_b), (c_b - root_b) / (2.0 * alpha * x_nz))
+    out = eta0 * (term_a + term_b)
+    return float(out) if scalar else out
 
 
 def johnson_segalman_shear_exact(shear_rate, eta0: float, lam: float, xi: float):

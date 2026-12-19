@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from .kinematics import rate_of_deformation
+from .lve import _phi0
 
 __all__ = [
     "upper_convected",
@@ -101,11 +102,22 @@ def integrate_stress(rate_function, velocity_gradient, t, eta0, lam, tau0=None) 
     ``eta0`` and ``lam`` scalars or arrays with one entry per mode.  Returns the total stress, shape ``(len(t), 3, 3)``.
     """
     t = np.asarray(t, float)
+    if t.ndim != 1 or t.size < 2 or not np.all(np.isfinite(t)) or np.any(np.diff(t) <= 0.0):
+        raise ValueError("t must be a strictly increasing 1D array of at least 2 finite times")
     eta0, lam = np.atleast_1d(np.asarray(eta0, float)), np.atleast_1d(np.asarray(lam, float))
+    if (
+        eta0.ndim != 1
+        or eta0.shape != lam.shape
+        or eta0.size == 0
+        or not (np.all(np.isfinite(eta0)) and np.all(np.isfinite(lam)))
+        or np.any(lam <= 0.0)
+        or np.any(eta0 < 0.0)
+    ):
+        raise ValueError("eta0 and lam must be non-empty 1D arrays of equal length with lam > 0 and eta0 >= 0")
     if callable(velocity_gradient):
         grad = velocity_gradient
     else:
-        L_const = np.asarray(velocity_gradient, float)
+        L_const = _sym(velocity_gradient)
 
         def grad(_t):
             return L_const
@@ -114,17 +126,25 @@ def integrate_stress(rate_function, velocity_gradient, t, eta0, lam, tau0=None) 
     out = np.zeros((t.size, 3, 3))
     out[0] = tau.sum(axis=0)
 
-    def f(tt, y):
-        L = grad(tt)
-        return np.array([rate_function(y[k], L, eta0[k], lam[k]) for k in range(eta0.size)])
-
     for i in range(1, t.size):
-        h = t[i] - t[i - 1]
-        k1 = f(t[i - 1], tau)
-        k2 = f(t[i - 1] + 0.5 * h, tau + 0.5 * h * k1)
-        k3 = f(t[i - 1] + 0.5 * h, tau + 0.5 * h * k2)
-        k4 = f(t[i], tau + h * k3)
-        tau = tau + h / 6.0 * (k1 + 2 * k2 + 2 * k3 + k4)
+        t0, h_step = float(t[i - 1]), float(t[i] - t[i - 1])
+        l_mid = float(np.linalg.norm(grad(t0 + 0.5 * h_step)))
+        for k in range(eta0.size):
+            if eta0[k] == 0.0 and not np.any(tau[k]):
+                continue
+            # Per-mode stability substepping so stiff fast modes never blow up while slow modes use n_sub == 1
+            n_sub = max(1, int(np.ceil(max(h_step / lam[k], h_step * l_mid))))
+            hs = h_step / n_sub
+            yk = tau[k]
+            for s_idx in range(n_sub):
+                ts = t0 + s_idx * hs
+                k1 = rate_function(yk, grad(ts), eta0[k], lam[k])
+                l_half = grad(ts + 0.5 * hs)
+                k2 = rate_function(yk + 0.5 * hs * k1, l_half, eta0[k], lam[k])
+                k3 = rate_function(yk + 0.5 * hs * k2, l_half, eta0[k], lam[k])
+                k4 = rate_function(yk + hs * k3, grad(ts + hs), eta0[k], lam[k])
+                yk = yk + hs / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+            tau[k] = yk
         out[i] = tau.sum(axis=0)
     return out
 
@@ -152,23 +172,35 @@ def ucm_steady_uniaxial(rate, eta0: float, lam: float):
     return np.where(ok, 2.0 * eta0 / (1.0 - 2.0 * xs) + eta0 / (1.0 + xs), np.nan)
 
 
-def ucm_startup_uniaxial(t, rate: float, eta0: float, lam: float):
+def ucm_startup_uniaxial(t, rate, eta0: float, lam: float):
     """Uniaxial stress growth coefficient ``(tau11 - tau22)/rate`` of a UCM mode after start-up from rest (any rate)."""
-    t = np.asarray(t, float)
-    a, b = 1.0 - 2.0 * lam * rate, 1.0 + lam * rate
-    # eta0 (1 - exp(-a t/lam))/a, written so that a = 0 is covered
-    with np.errstate(divide="ignore", invalid="ignore"):
-        g1 = np.where(abs(a) > 1e-12, -np.expm1(-a * t / lam) / (a if abs(a) > 1e-12 else 1.0), t / lam)
-        g2 = np.where(abs(b) > 1e-12, -np.expm1(-b * t / lam) / (b if abs(b) > 1e-12 else 1.0), t / lam)
-    return 2.0 * eta0 * g1 + eta0 * g2
+    scalar = np.ndim(t) == 0 and np.ndim(rate) == 0
+    u = np.asarray(t, float) / lam
+    r = np.asarray(rate, float)
+    g1 = u * _phi0((1.0 - 2.0 * lam * r) * u)
+    g2 = u * _phi0((1.0 + lam * r) * u)
+    out = 2.0 * eta0 * g1 + eta0 * g2
+    return float(out) if scalar else out
 
 
 def ucm_steady_stress(L, eta0: float, lam: float) -> np.ndarray:
-    """Steady stress of a UCM mode in a homogeneous flow, from the linear system ``tau - lam (L tau + tau L^T) = 2 eta0 D``."""
+    """Steady stress of a UCM mode in a homogeneous flow, from ``tau - lam (L tau + tau L^T) = 2 eta0 D``.
+
+    Returns ``nan`` if the relaxation-convection operator is unstable (eigenvalues with non-positive real part) or
+    the conformation tensor ``I + (lam/eta0) tau`` is not positive definite.
+    """
     L = _sym(L)
+    if lam <= 0.0 or eta0 < 0.0:
+        raise ValueError("require lam > 0 and eta0 >= 0")
     eye = np.eye(3)
     M = np.eye(9) - lam * (np.kron(L, eye) + np.kron(eye, L))
-    return np.linalg.solve(M, (2.0 * eta0 * rate_of_deformation(L)).ravel()).reshape(3, 3)
+    if np.linalg.eigvals(M).real.min() <= 1e-12:
+        return np.full((3, 3), np.nan)
+    tau = np.linalg.solve(M, (2.0 * eta0 * rate_of_deformation(L)).ravel()).reshape(3, 3)
+    tau = 0.5 * (tau + tau.T)
+    if eta0 > 0.0 and np.linalg.eigvalsh(eye + (lam / eta0) * tau).min() <= 0.0:
+        return np.full((3, 3), np.nan)
+    return tau
 
 
 def material_functions_shear(tau, rate: float) -> tuple[float, float, float]:

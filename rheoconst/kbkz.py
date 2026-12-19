@@ -82,13 +82,22 @@ def kernel_doi_edwards():
     return kernel
 
 
-def strain_measure(B, kernel) -> np.ndarray:
+def strain_measure(B, kernel, Binv=None) -> np.ndarray:
     """Strain measure ``phi1 B + phi2 B^(-1)`` for a Finger tensor or a stack of Finger tensors."""
     B = np.asarray(B, float)
-    Binv = np.linalg.inv(B)
+    if Binv is None:
+        Binv = np.linalg.inv(B)
+    else:
+        Binv = np.asarray(Binv, float)
     i1, i2 = np.trace(B, axis1=-2, axis2=-1), np.trace(Binv, axis1=-2, axis2=-1)
     p1, p2 = kernel(i1, i2)
-    return np.asarray(p1)[..., None, None] * B + np.asarray(p2)[..., None, None] * Binv
+    p1_e = np.asarray(p1, float)[..., None, None]
+    p2_e = np.asarray(p2, float)[..., None, None]
+    # Avoid 0.0 * inf = NaN when extreme stretch overflows B while exponential damping has already driven p1 or p2 to 0
+    with np.errstate(invalid="ignore", over="ignore"):
+        t1 = np.where(p1_e == 0.0, 0.0, p1_e * B)
+        t2 = np.where(p2_e == 0.0, 0.0, p2_e * Binv)
+    return np.nan_to_num(t1, nan=0.0) + np.nan_to_num(t2, nan=0.0)
 
 
 def shear_kernel(gamma, kernel):
@@ -116,20 +125,39 @@ def matrix_exponential(A) -> np.ndarray:
 def step_stress(t, F, G, lam, kernel) -> np.ndarray:
     """Stress after a sudden deformation ``F`` at time zero: ``G(t)`` times the strain measure of ``F F^T``."""
     F = np.asarray(F, float)
-    S = strain_measure(F @ F.T, kernel)
+    Finv = np.linalg.inv(F)
+    S = strain_measure(F @ np.swapaxes(F, -1, -2), kernel, Binv=np.swapaxes(Finv, -1, -2) @ Finv)
     return np.asarray(relaxation_modulus(t, G, lam))[..., None, None] * S
+
+
+def _finger_steady_pair(L, s) -> tuple[np.ndarray, np.ndarray]:
+    """Relative Finger tensors ``(B(s), B(s)^(-1))`` for elapsed times ``s`` without inverting ill-conditioned ``B``."""
+    L = np.asarray(L, float)
+    s = np.asarray(s, float)
+    if np.array_equal(L, np.diag(np.diag(L))):
+        d = np.diag(L)[None, :] * s[:, None]
+        b_diag = np.zeros((s.size, 3, 3))
+        bi_diag = np.zeros((s.size, 3, 3))
+        idx = np.arange(3)
+        with np.errstate(over="ignore"):
+            b_diag[:, idx, idx] = np.exp(2.0 * d)
+            bi_diag[:, idx, idx] = np.exp(-2.0 * d)
+        return b_diag, bi_diag
+    if np.array_equal(L @ L, np.zeros((3, 3))):
+        F = np.eye(3) + s[:, None, None] * L
+        Finv = np.eye(3) - s[:, None, None] * L
+    else:
+        F = np.array([matrix_exponential(L * float(x)) for x in s])
+        Finv = np.array([matrix_exponential(-L * float(x)) for x in s])
+    with np.errstate(over="ignore"):
+        B = F @ np.swapaxes(F, -1, -2)
+        Binv = np.swapaxes(Finv, -1, -2) @ Finv
+    return B, Binv
 
 
 def _finger_steady(L, s):
     """Relative Finger tensors for elapsed times ``s`` in a steady flow with the velocity gradient ``L``."""
-    L = np.asarray(L, float)
-    if np.allclose(L, np.diag(np.diag(L))):
-        return np.exp(2.0 * np.diag(L)[None, :] * s[:, None])[:, :, None] * np.eye(3)
-    if np.allclose(L @ L, 0.0):
-        F = np.eye(3) + s[:, None, None] * L
-    else:
-        F = np.array([matrix_exponential(L * x) for x in s])
-    return F @ np.swapaxes(F, -1, -2)
+    return _finger_steady_pair(L, s)[0]
 
 
 def startup_stress(t, L, G, lam, kernel, order: int = 8, panels: int = 60) -> np.ndarray:
@@ -143,17 +171,26 @@ def startup_stress(t, L, G, lam, kernel, order: int = 8, panels: int = 60) -> np
     x, w = np.polynomial.legendre.leggauss(order)
     times = np.atleast_1d(np.asarray(t, float))
     out = np.zeros((times.size, 3, 3))
+    lam_min = float(lam.min())
     for i, ti in enumerate(times):
         if ti <= 0.0:
-            out[i] = G.sum() * strain_measure(np.eye(3), kernel)
+            out[i] = G.sum() * strain_measure(np.eye(3), kernel, Binv=np.eye(3))
             continue
-        edges = np.concatenate([[0.0], ti * np.logspace(-8, 0, panels + 1)])
+        s_lo = min(1e-8 * ti, 1e-6 * lam_min)
+        edges = np.concatenate([[0.0], np.geomspace(s_lo, ti, panels + 1)])
         mid, half = 0.5 * (edges[1:] + edges[:-1]), 0.5 * (edges[1:] - edges[:-1])
         s = (mid[:, None] + half[:, None] * x[None, :]).ravel()
         ws = (half[:, None] * w[None, :]).ravel()
-        S = strain_measure(_finger_steady(L, s), kernel)
-        out[i] = np.einsum("j,jab->ab", ws * memory_function(s, G, lam), S)
-        out[i] += float(relaxation_modulus(ti, G, lam)) * strain_measure(_finger_steady(L, np.array([ti]))[0], kernel)
+        mem = memory_function(s, G, lam)
+        nz = mem > 0.0
+        if np.any(nz):
+            B_nz, Binv_nz = _finger_steady_pair(L, s[nz])
+            S_nz = strain_measure(B_nz, kernel, Binv=Binv_nz)
+            out[i] = np.einsum("j,jab->ab", ws[nz] * mem[nz], S_nz)
+        gt = float(relaxation_modulus(ti, G, lam))
+        if gt > 0.0:
+            Bt, Binvt = _finger_steady_pair(L, np.array([ti]))
+            out[i] += gt * strain_measure(Bt[0], kernel, Binv=Binvt[0])
     return out if np.ndim(t) else out[0]
 
 
@@ -168,11 +205,18 @@ def stress_history(t, F, G, lam, kernel) -> np.ndarray:
     out = np.zeros_like(F)
     Finv = np.linalg.inv(F)
     for i in range(t.size):
-        out[i] = float(relaxation_modulus(t[i] - t[0], G, lam)) * strain_measure(F[i] @ F[i].T, kernel)
+        gt = float(relaxation_modulus(t[i] - t[0], G, lam))
+        if gt > 0.0:
+            out[i] = gt * strain_measure(F[i] @ F[i].T, kernel, Binv=Finv[i].T @ Finv[i])
         if i == 0:
             continue
         rel = F[i] @ Finv[: i + 1]
-        S = strain_measure(rel @ np.swapaxes(rel, -1, -2), kernel)
+        rel_inv = F[: i + 1] @ Finv[i]
+        S = strain_measure(
+            rel @ np.swapaxes(rel, -1, -2),
+            kernel,
+            Binv=np.swapaxes(rel_inv, -1, -2) @ rel_inv,
+        )
         w = np.zeros(i + 1)
         dt = np.diff(t[: i + 1])
         w[:-1] += 0.5 * dt
@@ -184,18 +228,41 @@ def stress_history(t, F, G, lam, kernel) -> np.ndarray:
 def shear_material_functions(rate, G, lam, kernel, t: float | None = None):
     """Viscosity and normal stress coefficients ``(eta, psi1, psi2)`` in shear at ``rate``.
 
-    With ``t = None`` the steady values are returned (start-up evaluated at 50 times the longest relaxation time
-    or a strain of 2000, whichever is later); otherwise the values at time ``t`` after start-up.
+    With ``t = None`` the steady values are returned (start-up evaluated at 50 times the longest relaxation time,
+    beyond which all modes have decayed by ``e^(-50)``); otherwise the values at time ``t`` after start-up.
     """
     G, lam = modes(G, lam)
     rates = np.atleast_1d(np.asarray(rate, float))
     out = np.zeros((rates.size, 3))
+    ti = 50.0 * float(lam.max()) if t is None else float(t)
+    if ti <= 0.0:
+        return out if np.ndim(rate) else out[0]
+    x, w = np.polynomial.legendre.leggauss(8)
+    s_lo = min(1e-8 * ti, 1e-6 * float(lam.min()))
+    edges = np.concatenate([[0.0], np.geomspace(s_lo, ti, 61)])
+    mid, half = 0.5 * (edges[1:] + edges[:-1]), 0.5 * (edges[1:] - edges[:-1])
+    s = (mid[:, None] + half[:, None] * x[None, :]).ravel()
+    ws = (half[:, None] * w[None, :]).ravel()
+    mem = memory_function(s, G, lam)
+    nz = mem > 0.0
+    s_nz, wm_nz = s[nz], ws[nz] * mem[nz]
+    gt = float(relaxation_modulus(ti, G, lam))
     for i, r in enumerate(rates):
-        L = np.zeros((3, 3))
-        L[0, 1] = r
-        ti = max(50.0 * lam.max(), 2000.0 / r) if t is None else t
-        s = startup_stress(ti, L, G, lam, kernel)
-        out[i] = s[0, 1] / r, (s[0, 0] - s[1, 1]) / r**2, (s[1, 1] - s[2, 2]) / r**2
+        g2 = (r * s_nz) ** 2
+        p1, p2 = kernel(3.0 + g2, 3.0 + g2)
+        h = np.asarray(p1, float) - np.asarray(p2, float)
+        p2_a = np.asarray(p2, float)
+        eta = float(np.sum(wm_nz * h * s_nz))
+        psi1 = float(np.sum(wm_nz * h * s_nz**2))
+        psi2 = float(np.sum(wm_nz * p2_a * s_nz**2))
+        if gt > 0.0:
+            gt2 = (r * ti) ** 2
+            p1_t, p2_t = kernel(3.0 + gt2, 3.0 + gt2)
+            ht = float(p1_t - p2_t)
+            eta += gt * ht * ti
+            psi1 += gt * ht * ti**2
+            psi2 += gt * float(p2_t) * ti**2
+        out[i] = eta, psi1, psi2 + 0.0
     return out if np.ndim(rate) else out[0]
 
 
@@ -205,7 +272,10 @@ def damping_from_step(modulus_nonlinear, modulus_linear) -> tuple[float, float]:
     Returns ``(h, spread)`` with ``h = exp(mean(ln(G(gamma, t)/G(t))))`` and ``spread`` the standard deviation of
     the logarithm (zero for a perfectly factorable material).
     """
-    ratio = np.log(np.asarray(modulus_nonlinear, float) / np.asarray(modulus_linear, float))
+    mn, ml = np.asarray(modulus_nonlinear, float), np.asarray(modulus_linear, float)
+    if mn.size == 0 or mn.shape != ml.shape or np.any(mn <= 0.0) or np.any(ml <= 0.0):
+        raise ValueError("nonlinear and linear moduli must be positive arrays of equal shape")
+    ratio = np.log(mn / ml)
     return float(np.exp(ratio.mean())), float(ratio.std())
 
 
@@ -217,8 +287,10 @@ def fit_damping(gamma, h, form: str = "psm") -> float:
     of ``ln h`` against ``gamma``).
     """
     gamma, h = np.asarray(gamma, float), np.asarray(h, float)
+    if gamma.size == 0 or gamma.shape != h.shape or np.any(h <= 0.0) or not np.any(gamma != 0.0):
+        raise ValueError("require positive h and at least one non-zero strain gamma")
     if form == "exponential":
-        return float(-np.sum(gamma * np.log(h)) / np.sum(gamma**2))
+        return float(-np.sum(np.abs(gamma) * np.log(h)) / np.sum(gamma**2))
     if form == "psm":
         x, y = gamma**2 / 3.0, 1.0 / h - 1.0
         wgt = h**2                                      # d(1/h) = dh/h^2: equal relative errors of h

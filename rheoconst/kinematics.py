@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .stress import _as_normals
+
 __all__ = [
     "uniaxial",
     "equibiaxial",
@@ -111,13 +113,13 @@ def shear_rate(L) -> float:
     return float(np.sqrt(0.5 * np.sum(A * A)))
 
 
-def stretch_rate(L, n) -> np.ndarray:
+def stretch_rate(L, n):
     """Rate of stretching ``d ln(ds)/dt = n . D . n`` of material lines along the unit vector(s) ``n``."""
     D = rate_of_deformation(L)
-    n = np.atleast_2d(np.asarray(n, float))
-    n = n / np.linalg.norm(n, axis=1, keepdims=True)
-    out = np.einsum("ki,ij,kj->k", n, D, n)
-    return out[0] if out.size == 1 else out
+    one = np.ndim(n) == 1
+    nn = _as_normals(n)
+    out = np.einsum("ki,ij,kj->k", nn, D, nn)
+    return float(out[0]) if one else out
 
 
 def newtonian_stress(L, eta: float, p: float = 0.0) -> np.ndarray:
@@ -143,7 +145,9 @@ def flow_type(L) -> float:
 def expm(A, terms: int = 18) -> np.ndarray:
     """Matrix exponential by scaling, a Taylor series of ``terms`` terms and repeated squaring."""
     A = np.asarray(A, float)
-    norm = np.linalg.norm(A, 1)
+    if A.ndim != 2 or A.shape[0] != A.shape[1] or not np.all(np.isfinite(A)):
+        raise ValueError("A must be a finite square 2D matrix")
+    norm = float(np.linalg.norm(A, 1))
     k = max(0, int(np.ceil(np.log2(norm))) + 1) if norm > 0 else 0
     As = A / 2.0**k
     out = np.eye(A.shape[0])

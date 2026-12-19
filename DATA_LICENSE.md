@@ -23,4 +23,4 @@ under the **MIT License**; see [LICENSE](LICENSE).
   (Wiley-VCH, New York, 1994). No text, figure, or table from that book is reproduced.
 - **Scientific colormap:** Static figures and animations use a 14-stop perceptually balanced
   palette adapted from Josey, S. A. et al., *Nature* **636**, 635–639 (2024),
-  [doi:10.1038/s41586-024-08368-y](https://doi.org/10.1038/s41586-024-08368-y).
+  [DOI: 10.1038/s41586-024-08368-y](https://doi.org/10.1038/s41586-024-08368-y).

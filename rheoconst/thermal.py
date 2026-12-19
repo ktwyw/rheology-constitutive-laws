@@ -37,14 +37,19 @@ def viscosity_exponential(T, eta_r: float, b: float, T_r: float):
 
 
 def viscosity_arrhenius(T, eta_r: float, E: float, T_r: float):
-    """Arrhenius viscosity ``eta_r exp[(E/R)(1/T - 1/T_r)]`` with the activation energy ``E`` in J/mol."""
-    T = np.asarray(T, float)
-    return eta_r * np.exp(E / GAS_CONSTANT * (1.0 / T - 1.0 / T_r))
+    """Arrhenius viscosity ``eta_r exp[(E/R)(1/T - 1/T_r)]`` with the activation energy ``E`` in J/mol and ``T`` in K."""
+    T_arr = np.asarray(T, float)
+    if T_r <= 0.0 or np.any(T_arr <= 0.0):
+        raise ValueError("Arrhenius temperatures T and T_r must be positive (in K)")
+    out = eta_r * np.exp(E / GAS_CONSTANT * (1.0 / T_arr - 1.0 / T_r))
+    return float(out) if np.ndim(T) == 0 else out
 
 
 def arrhenius_coefficient(E: float, T: float) -> float:
-    """Local temperature coefficient ``b = -d ln(eta)/dT = E/(R T^2)`` of an Arrhenius viscosity."""
-    return E / (GAS_CONSTANT * T**2)
+    """Local temperature coefficient ``b = -d ln(eta)/dT = E/(R T^2)`` of an Arrhenius viscosity (``T`` in K)."""
+    if T <= 0.0:
+        raise ValueError("temperature T must be positive (in K)")
+    return float(E / (GAS_CONSTANT * T**2))
 
 
 def wlf_log_shift(T, C1: float, C2: float, T_r: float):
@@ -58,7 +63,9 @@ def wlf_log_shift(T, C1: float, C2: float, T_r: float):
 def wlf_change_reference(C1: float, C2: float, dT: float) -> tuple[float, float]:
     """WLF constants for a reference temperature higher by ``dT``: ``C2' = C2 + dT``, ``C1' = C1 C2/C2'``."""
     C2n = C2 + dT
-    return C1 * C2 / C2n, C2n
+    if C2n <= 0.0:
+        raise ValueError("new reference temperature must lie above the WLF singularity T_r - C2")
+    return float(C1 * C2 / C2n), float(C2n)
 
 
 def brinkman_number(eta: float, v0: float, k: float, dT: float) -> float:
@@ -79,7 +86,11 @@ def couette_constant_viscosity(xi, eta: float, v0: float, k: float):
 
 def couette_parameter(Na):
     """The parameter ``a = 2 arcsinh(sqrt(Na/8))`` of the exact solution."""
-    return 2.0 * np.arcsinh(np.sqrt(np.asarray(Na, float) / 8.0))
+    na_arr = np.asarray(Na, float)
+    if np.any(na_arr < 0.0):
+        raise ValueError("Nahme-Griffith number Na must be non-negative")
+    out = 2.0 * np.arcsinh(np.sqrt(na_arr / 8.0))
+    return float(out) if np.ndim(Na) == 0 else out
 
 
 def couette_exact(xi, Na: float):
@@ -87,25 +98,37 @@ def couette_exact(xi, Na: float):
 
     ``theta = ln(1 + Na/8) - 2 ln cosh(a (xi - 1/2))`` and ``u = [1 + tanh(a (xi - 1/2))/tanh(a/2)]/2``.
     """
-    xi = np.asarray(xi, float)
+    if Na < 0.0:
+        raise ValueError("Nahme-Griffith number Na must be non-negative")
+    scalar = np.ndim(xi) == 0
+    xi_arr = np.asarray(xi, float)
     if Na == 0.0:
-        return np.zeros_like(xi), xi.copy()
+        if scalar:
+            return 0.0, float(xi_arr)
+        return np.zeros_like(xi_arr), xi_arr.copy()
     a = float(couette_parameter(Na))
-    theta = np.log1p(Na / 8.0) - 2.0 * np.log(np.cosh(a * (xi - 0.5)))
-    u = 0.5 * (1.0 + np.tanh(a * (xi - 0.5)) / np.tanh(0.5 * a))
+    theta = np.log1p(Na / 8.0) - 2.0 * np.log(np.cosh(a * (xi_arr - 0.5)))
+    u = 0.5 * (1.0 + np.tanh(a * (xi_arr - 0.5)) / np.tanh(0.5 * a))
+    if scalar:
+        return float(theta), float(u)
     return theta, u
 
 
 def couette_stress_ratio(Na):
     """Shear stress divided by its isothermal value ``eta0 v0/B``: ``a/sinh(a)``."""
     a = np.asarray(couette_parameter(Na), float)
-    small = a < 1e-6
-    return np.where(small, 1.0 - a**2 / 6.0, a / np.sinh(np.where(small, 1.0, a)))
+    small = a < 1e-4
+    out = np.where(small, 1.0 - a**2 / 6.0 + 7.0 * a**4 / 360.0, a / np.sinh(np.where(small, 1.0, a)))
+    return float(out) if np.ndim(Na) == 0 else out
 
 
 def couette_theta_max(Na):
     """Largest dimensionless temperature rise, at the mid-plane: ``ln(1 + Na/8)``."""
-    return np.log1p(np.asarray(Na, float) / 8.0)
+    na_arr = np.asarray(Na, float)
+    if np.any(na_arr < 0.0):
+        raise ValueError("Nahme-Griffith number Na must be non-negative")
+    out = np.log1p(na_arr / 8.0)
+    return float(out) if np.ndim(Na) == 0 else out
 
 
 def stress_parameter(Na):
@@ -147,5 +170,6 @@ def barus_inlet_pressure(dp0, a_p: float):
     if np.any(a_p * dp0 >= 1.0):
         raise ValueError("no steady flow: a_p * dp0 must be below 1")
     if a_p == 0.0:
-        return dp0
-    return -np.log1p(-a_p * dp0) / a_p
+        return float(dp0) if np.ndim(dp0) == 0 else dp0.copy()
+    out = -np.log1p(-a_p * dp0) / a_p
+    return float(out) if np.ndim(dp0) == 0 else out

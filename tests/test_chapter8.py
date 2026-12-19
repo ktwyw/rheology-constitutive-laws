@@ -69,12 +69,12 @@ def test_finite_differences_against_exact_solution():
 
 
 def test_stress_ratio_expansion_and_runaway_limit():
-    small = np.array([1e-3, 1e-2])
+    small = np.array([1e-4, 1e-3])
     err = np.abs((1 - small / 12) - th.couette_stress_ratio(small))
-    assert np.log10(err[1] / err[0]) == pytest.approx(2.0, abs=0.02)
+    assert np.log10(err[1] / err[0]) == pytest.approx(2.0, abs=1e-3)
     assert th.couette_stress_ratio(0.0) == pytest.approx(1.0)
     lam_c, Na_c = th.critical_stress_parameter()
-    assert lam_c == pytest.approx(3.5138, abs=1e-4) and Na_c == pytest.approx(18.21, abs=0.01)
+    assert lam_c == pytest.approx(3.51383, abs=1e-5) and Na_c == pytest.approx(18.21374, abs=1e-4)
     Nas = np.logspace(-1, 3, 4001)
     lam = th.stress_parameter(Nas)
     assert lam.max() == pytest.approx(lam_c, rel=1e-5) and np.all(lam <= lam_c * (1 + 1e-12))

@@ -11,7 +11,7 @@ import math
 
 import numpy as np
 
-from .lve import modes
+from .lve import _maxwell_kernels, modes
 
 __all__ = [
     "dynamic_moduli",
@@ -32,8 +32,8 @@ __all__ = [
 def dynamic_moduli(omega, G, lam, Ge: float = 0.0):
     """Storage and loss moduli ``G' = Ge + sum G_k (w lam_k)^2/(1 + (w lam_k)^2)``, ``G'' = sum G_k w lam_k/(1 + (w lam_k)^2)``."""
     G, lam = modes(G, lam)
-    x = np.asarray(omega, float)[..., None] * lam
-    return Ge + np.sum(G * x**2 / (1.0 + x**2), axis=-1), np.sum(G * x / (1.0 + x**2), axis=-1)
+    k1, k2 = _maxwell_kernels(np.asarray(omega, float)[..., None] * lam)
+    return Ge + np.sum(G * k1, axis=-1), np.sum(G * k2, axis=-1)
 
 
 def loss_tangent(omega, G, lam, Ge: float = 0.0):
@@ -44,9 +44,15 @@ def loss_tangent(omega, G, lam, Ge: float = 0.0):
 
 def complex_viscosity(omega, G, lam, Ge: float = 0.0):
     """Dynamic viscosity ``eta' = G''/w``, its elastic counterpart ``eta'' = G'/w`` and the magnitude ``|eta*|``."""
-    omega = np.asarray(omega, float)
-    g1, g2 = dynamic_moduli(omega, G, lam, Ge)
-    return g2 / omega, g1 / omega, np.hypot(g1, g2) / omega
+    G, lam = modes(G, lam)
+    w = np.asarray(omega, float)
+    k1, k2 = _maxwell_kernels(w[..., None] * lam)
+    eta1 = np.sum(G * lam * (1.0 - k1), axis=-1)
+    eta2 = np.sum(G * lam * k2, axis=-1)
+    if Ge != 0.0:
+        with np.errstate(divide="ignore"):
+            eta2 = eta2 + Ge / w
+    return eta1, eta2, np.hypot(eta1, eta2)
 
 
 def dissipation_per_cycle(gamma0: float, loss_modulus):
@@ -62,10 +68,6 @@ def oscillation_fit(t, stress, omega: float, gamma0: float) -> tuple[float, floa
     return float(coef[0] / gamma0), float(coef[1] / gamma0)
 
 
-def _p(s, G, lam, Ge):
-    return Ge + np.sum(G * lam * s / (1.0 + s * lam))
-
-
 def retardation_spectrum(G, lam, Ge: float = 0.0):
     """Retardation spectrum equivalent to a relaxation spectrum.
 
@@ -74,34 +76,64 @@ def retardation_spectrum(G, lam, Ge: float = 0.0):
     ``fluidity = 1/eta0`` for a liquid (zero for a solid).  The retardation times are ``tau_j = -1/r_j`` where the
     ``r_j`` are the roots of ``P(s) = Ge + sum_k G_k lam_k s/(1 + s lam_k)`` (the Laplace transform of the modulus
     times ``s``); one root lies between each pair of neighbouring poles ``-1/lam_k`` and is found by bisection.
-    A liquid with ``N`` modes has ``N - 1`` retardation times, a solid ``N``.
+    A liquid with ``N`` active modes has ``N - 1`` retardation times, a solid ``N``.
     """
     G, lam = modes(G, lam)
+    if not np.isfinite(Ge) or Ge < 0.0:
+        raise ValueError("Ge must be finite and non-negative")
+    active = G > 0.0
+    G, lam = G[active], lam[active]
+    if G.size == 0:
+        if Ge == 0.0:
+            raise ValueError("at least one mode modulus or Ge must be positive")
+        return 1.0 / Ge, np.array([]), np.array([]), 0.0
     order = np.argsort(lam)
     G, lam = G[order], lam[order]
     if np.any(np.diff(lam) == 0):
-        raise ValueError("relaxation times must be distinct")
+        raise ValueError("relaxation times of active modes must be distinct")
     poles = -1.0 / lam                       # increasing towards zero
-    brackets = [(poles[i], poles[i + 1]) for i in range(lam.size - 1)]
-    if Ge > 0:
-        brackets.append((poles[-1], 0.0))
+    n_modes = lam.size
+    brackets = [(i, poles[i], poles[i + 1]) for i in range(n_modes - 1)]
+    if Ge > 0.0:
+        brackets.append((n_modes - 1, poles[-1], 0.0))
+
     roots = []
-    for a, b in brackets:
+    slopes = []
+    for idx_left, a, b in brackets:
         width = b - a
-        lo, hi = a + 1e-14 * width, b - 1e-14 * width if b < 0 else 0.0
-        for _ in range(200):
-            mid = 0.5 * (lo + hi)
-            if _p(mid, G, lam, Ge) < 0:      # P rises from -infinity to +infinity (or to Ge) across the bracket
-                lo = mid
+        # Logit bisection preserves full relative precision arbitrarily close to either pole
+        t_lo, t_hi = -700.0, 700.0
+        for _ in range(120):
+            t_mid = 0.5 * (t_lo + t_hi)
+            u = 1.0 / (1.0 + math.exp(-t_mid)) if t_mid >= 0.0 else math.exp(t_mid) / (1.0 + math.exp(t_mid))
+            v = 1.0 / (1.0 + math.exp(t_mid)) if t_mid <= 0.0 else math.exp(-t_mid) / (1.0 + math.exp(-t_mid))
+            s = a + u * width if u <= 0.5 else b - v * width
+            dp = s - poles
+            dp[idx_left] = u * width
+            if idx_left + 1 < n_modes:
+                dp[idx_left + 1] = -v * width
+            p_val = Ge + float(np.sum(G * s / dp))
+            if p_val < 0.0:
+                t_lo = t_mid
             else:
-                hi = mid
-        roots.append(0.5 * (lo + hi))
-    roots = np.array(roots)
-    tau = -1.0 / roots if roots.size else np.array([])
-    slope = np.array([np.sum(G * lam / (1.0 + r * lam) ** 2) for r in roots])   # P'(r_j)
-    J = tau / slope if roots.size else np.array([])
-    Jg = 1.0 / (Ge + G.sum())
-    fluidity = 0.0 if Ge > 0 else 1.0 / np.sum(G * lam)
+                t_hi = t_mid
+        t_fin = 0.5 * (t_lo + t_hi)
+        u = 1.0 / (1.0 + math.exp(-t_fin)) if t_fin >= 0.0 else math.exp(t_fin) / (1.0 + math.exp(t_fin))
+        v = 1.0 / (1.0 + math.exp(t_fin)) if t_fin <= 0.0 else math.exp(-t_fin) / (1.0 + math.exp(-t_fin))
+        r = a + u * width if u <= 0.5 else b - v * width
+        dp = r - poles
+        dp[idx_left] = u * width
+        if idx_left + 1 < n_modes:
+            dp[idx_left + 1] = -v * width
+        roots.append(r)
+        slopes.append(float(np.sum(G / (lam * dp**2))))
+
+    roots_arr = np.array(roots, dtype=float)
+    slopes_arr = np.array(slopes, dtype=float)
+    tau = -1.0 / roots_arr if roots_arr.size else np.array([])
+    J = tau / slopes_arr if roots_arr.size else np.array([])
+    Jg = 1.0 / (Ge + float(G.sum()))
+    fluidity = 0.0 if Ge > 0.0 else 1.0 / float(np.sum(G * lam))
     return Jg, J, tau, fluidity
 
 
@@ -150,17 +182,25 @@ def crossover_frequencies(G, lam, Ge: float = 0.0, w_min: float = 1e-6, w_max: f
     g1, g2 = dynamic_moduli(w, G, lam, Ge)
     d = g1 - g2
     out = []
-    for i in np.nonzero(np.sign(d[1:]) != np.sign(d[:-1]))[0]:
-        lo, hi = w[i], w[i + 1]
-        for _ in range(100):
-            mid = math.sqrt(lo * hi)
-            a, b = dynamic_moduli(mid, G, lam, Ge)
-            if np.sign(a - b) == np.sign(d[i]):
-                lo = mid
-            else:
-                hi = mid
-        out.append(math.sqrt(lo * hi))
-    return np.array(out)
+    for i in range(n):
+        if d[i] == 0.0:
+            out.append(float(w[i]))
+        elif i + 1 < n and d[i] * d[i + 1] < 0.0:
+            lo, hi = float(w[i]), float(w[i + 1])
+            s_lo = np.sign(d[i])
+            for _ in range(100):
+                mid = math.sqrt(lo * hi)
+                a, b = dynamic_moduli(mid, G, lam, Ge)
+                diff = float(a - b)
+                if diff == 0.0:
+                    lo = hi = mid
+                    break
+                if np.sign(diff) == s_lo:
+                    lo = mid
+                else:
+                    hi = mid
+            out.append(math.sqrt(lo * hi))
+    return np.array(out, dtype=float)
 
 
 def ninomiya_ferry(t, G, lam, Ge: float = 0.0):

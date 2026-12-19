@@ -41,12 +41,14 @@ def neo_hookean(i1, i2, G: float):
 
 def mooney_rivlin(i1, i2, C1: float, C2: float):
     """Mooney-Rivlin model ``W = C1 (I_B - 3) + C2 (II_B - 3)``: returns ``(W, W1, W2)``."""
-    i1, i2 = np.asarray(i1, float), np.asarray(i2, float)
-    return C1 * (i1 - 3.0) + C2 * (i2 - 3.0), C1 * np.ones_like(i1), C2 * np.ones_like(i1)
+    i1, i2 = np.broadcast_arrays(np.asarray(i1, float), np.asarray(i2, float))
+    return C1 * (i1 - 3.0) + C2 * (i2 - 3.0), C1 * np.ones_like(i1), C2 * np.ones_like(i2)
 
 
 def gent(i1, i2, G: float, Jm: float):
     """Gent model ``W = -(G Jm/2) ln(1 - (I_B - 3)/Jm)`` with the limit ``I_B - 3 < Jm``: returns ``(W, W1, W2)``."""
+    if not (np.isfinite(Jm) and Jm > 0.0):
+        raise ValueError("Jm must be positive")
     i1 = np.asarray(i1, float)
     x = (i1 - 3.0) / Jm
     if np.any(x >= 1.0):
@@ -56,7 +58,10 @@ def gent(i1, i2, G: float, Jm: float):
 
 def extra_stress(F, model) -> np.ndarray:
     """Stress without the pressure term, ``2 W1 B - 2 W2 B^-1``, for a volume-preserving ``F``."""
-    B = finger(F)
+    F_arr = np.asarray(F, dtype=float)
+    if F_arr.shape != (3, 3) or not np.isclose(np.linalg.det(F_arr), 1.0, atol=1e-9):
+        raise ValueError("extra_stress requires a volume-preserving (3, 3) deformation gradient (det F = 1)")
+    B = finger(F_arr)
     Binv = np.linalg.inv(B)
     i1 = np.trace(B)
     i2 = np.trace(Binv)
@@ -103,35 +108,58 @@ def shear(gamma, model):
     return 2.0 * (w1 + w2) * gamma, 2.0 * (w1 + w2) * gamma**2, -2.0 * w2 * gamma**2
 
 
+def _check_ogden_params(mu, alpha) -> tuple[np.ndarray, np.ndarray]:
+    mu_arr = np.asarray(mu, dtype=float)
+    al_arr = np.asarray(alpha, dtype=float)
+    if mu_arr.ndim != 1 or al_arr.ndim != 1 or mu_arr.size == 0 or mu_arr.size != al_arr.size:
+        raise ValueError("mu and alpha must be non-empty 1D sequences of equal length")
+    if not (np.all(np.isfinite(mu_arr)) and np.all(np.isfinite(al_arr))) or np.any(al_arr == 0.0):
+        raise ValueError("mu and alpha must be finite and alpha must be non-zero")
+    return mu_arr, al_arr
+
+
 def ogden_energy(lams, mu, alpha) -> float:
     """Ogden strain energy ``sum_p (mu_p/alpha_p)(l1^a + l2^a + l3^a - 3)`` for principal stretches ``lams``."""
     lams = np.asarray(lams, float)
-    return float(sum(m / a * (np.sum(lams**a) - 3.0) for m, a in zip(mu, alpha)))
+    if np.any(~np.isfinite(lams)) or np.any(lams <= 0.0):
+        raise ValueError("principal stretches must be positive")
+    mu_arr, al_arr = _check_ogden_params(mu, alpha)
+    return float(sum(m / a * (np.sum(lams**a) - 3.0) for m, a in zip(mu_arr, al_arr)))
 
 
 def ogden_principal(lams, mu, alpha) -> np.ndarray:
     """Principal stresses of the Ogden model without the pressure, ``sum_p mu_p lam_i^alpha_p``."""
     lams = np.asarray(lams, float)
-    return sum(m * lams**a for m, a in zip(mu, alpha))
+    if np.any(~np.isfinite(lams)) or np.any(lams <= 0.0):
+        raise ValueError("principal stretches must be positive")
+    mu_arr, al_arr = _check_ogden_params(mu, alpha)
+    return sum(m * lams**a for m, a in zip(mu_arr, al_arr))
 
 
 def ogden_uniaxial(lam, mu, alpha):
     """Ogden model in uniaxial extension: true stress ``T11 - T22`` and engineering stress."""
     lam = np.asarray(lam, float)
-    true = sum(m * (lam**a - lam ** (-0.5 * a)) for m, a in zip(mu, alpha))
+    if np.any(~np.isfinite(lam)) or np.any(lam <= 0.0):
+        raise ValueError("lam must be positive")
+    mu_arr, al_arr = _check_ogden_params(mu, alpha)
+    true = sum(m * (lam**a - lam ** (-0.5 * a)) for m, a in zip(mu_arr, al_arr))
     return true, true / lam
 
 
 def ogden_equibiaxial(lam, mu, alpha):
     """Ogden model in equibiaxial extension: true stress ``T11 - T33`` and engineering stress."""
     lam = np.asarray(lam, float)
-    true = sum(m * (lam**a - lam ** (-2.0 * a)) for m, a in zip(mu, alpha))
+    if np.any(~np.isfinite(lam)) or np.any(lam <= 0.0):
+        raise ValueError("lam must be positive")
+    mu_arr, al_arr = _check_ogden_params(mu, alpha)
+    true = sum(m * (lam**a - lam ** (-2.0 * a)) for m, a in zip(mu_arr, al_arr))
     return true, true / lam
 
 
 def ogden_shear_modulus(mu, alpha) -> float:
     """Small-strain shear modulus of the Ogden model, ``sum_p mu_p alpha_p / 2``."""
-    return 0.5 * float(sum(m * a for m, a in zip(mu, alpha)))
+    mu_arr, al_arr = _check_ogden_params(mu, alpha)
+    return 0.5 * float(np.sum(mu_arr * al_arr))
 
 
 def fit_mooney_rivlin(lam, engineering_stress):
@@ -140,6 +168,8 @@ def fit_mooney_rivlin(lam, engineering_stress):
     ``f/(2 (lam - lam^-2)) = C1 + C2/lam``.  Returns ``(C1, C2)``.
     """
     lam = np.asarray(lam, float)
+    if np.any(~np.isfinite(lam)) or np.any(lam <= 0.0) or np.any(np.isclose(lam, 1.0)):
+        raise ValueError("lam must be positive and not equal to 1 for Mooney coordinates")
     y = np.asarray(engineering_stress, float) / (2.0 * (lam - lam**-2.0))
     A = np.c_[np.ones_like(lam), 1.0 / lam]
     (c1, c2), *_ = np.linalg.lstsq(A, y, rcond=None)

@@ -62,7 +62,9 @@ def casson_stress(rate, tau_y: float, eta_c: float):
 
 def casson_rate(tau, tau_y: float, eta_c: float):
     """Shear rate of the Casson model, zero for ``tau <= tau_y``."""
-    return np.maximum(np.sqrt(np.asarray(tau, float)) - np.sqrt(tau_y), 0.0) ** 2 / eta_c
+    t_pos = np.maximum(np.asarray(tau, float), 0.0)
+    out = np.maximum(np.sqrt(t_pos) - np.sqrt(tau_y), 0.0) ** 2 / eta_c
+    return float(out) if np.ndim(tau) == 0 else out
 
 
 def papanastasiou_stress(rate, tau_y: float, m: float, n: float, a: float):
@@ -73,8 +75,11 @@ def papanastasiou_stress(rate, tau_y: float, m: float, n: float, a: float):
 
 def biviscous_stress(rate, tau_y: float, eta_p: float, eta_r: float):
     """Two-viscosity model: ``eta_r rate`` below the critical rate ``tau_y/(eta_r - eta_p)``, Bingham above it."""
-    rate = np.asarray(rate, float)
-    return np.where(rate < tau_y / (eta_r - eta_p), eta_r * rate, tau_y + eta_p * rate)
+    if eta_r <= eta_p or eta_p <= 0.0 or tau_y < 0.0:
+        raise ValueError("biviscous_stress requires tau_y >= 0 and eta_r > eta_p > 0")
+    r = np.asarray(rate, float)
+    out = np.where(r < tau_y / (eta_r - eta_p), eta_r * r, tau_y + eta_p * r)
+    return float(out) if np.ndim(rate) == 0 else out
 
 
 def stress_tensor(L, stress_function) -> np.ndarray:
@@ -92,40 +97,68 @@ def von_mises(T) -> float:
     return float(np.sqrt(0.5 * np.sum(dev * dev)))
 
 
-def plug_radius(tau_w: float, tau_y: float, R: float) -> float:
-    """Radius of the unyielded plug in tube flow, ``R tau_y/tau_w`` (the whole tube if ``tau_w <= tau_y``)."""
-    return R * min(1.0, tau_y / tau_w)
+def plug_radius(tau_w, tau_y: float, R: float):
+    """Radius of the unyielded plug in tube flow, ``R tau_y/|tau_w|`` (the whole tube if ``|tau_w| <= tau_y``)."""
+    if R <= 0.0 or tau_y < 0.0:
+        raise ValueError("require R > 0 and tau_y >= 0")
+    scalar = np.ndim(tau_w) == 0
+    at = np.abs(np.asarray(tau_w, float))
+    safe = np.where(at > tau_y, at, 1.0)
+    out = R * np.where(at <= tau_y, 1.0, tau_y / safe)
+    return float(out) if scalar else out
 
 
 def buckingham_reiner(tau_w, R: float, tau_y: float, eta_p: float):
-    """Flow rate of a Bingham liquid in a tube, ``(pi R^3 tau_w / 4 eta_p)(1 - 4 x/3 + x^4/3)``, ``x = tau_y/tau_w``."""
-    tau_w = np.asarray(tau_w, float)
-    x = np.minimum(tau_y / tau_w, 1.0)
-    return np.pi * R**3 * tau_w / (4.0 * eta_p) * (1.0 - 4.0 * x / 3.0 + x**4 / 3.0)
+    """Flow rate of a Bingham liquid in a tube, ``(pi R^3 tau_w / 4 eta_p)(1 - 4 x/3 + x^4/3)``, ``x = tau_y/|tau_w|``."""
+    if R <= 0.0 or tau_y < 0.0 or eta_p <= 0.0:
+        raise ValueError("require R > 0, tau_y >= 0 and eta_p > 0")
+    scalar = np.ndim(tau_w) == 0
+    tw = np.asarray(tau_w, float)
+    a = np.abs(tw)
+    # Exact positive-term factorization: a^4 - (4/3) a^3 tau_y + (1/3) tau_y^4 = (a - tau_y)^2 (3 a^2 + 2 a tau_y + tau_y^2) / 3
+    d = np.maximum(a - tau_y, 0.0)
+    safe_a = np.where(a > tau_y, a, 1.0)
+    q_mag = np.pi * R**3 * d**2 * (3.0 * a**2 + 2.0 * a * tau_y + tau_y**2) / (12.0 * eta_p * safe_a**3)
+    out = np.where(a > tau_y, np.sign(tw) * q_mag, 0.0)
+    return float(out) if scalar else out
 
 
 def tube_herschel_bulkley(tau_w, R: float, tau_y: float, m: float, n: float):
-    """Closed-form flow rate of a Herschel-Bulkley liquid in a tube (zero for ``tau_w <= tau_y``)."""
-    tau_w = np.asarray(tau_w, float)
-    d = np.maximum(tau_w - tau_y, 0.0)
+    """Closed-form flow rate of a Herschel-Bulkley liquid in a tube (zero for ``|tau_w| <= tau_y``)."""
+    if R <= 0.0 or tau_y < 0.0 or m <= 0.0 or n <= 0.0:
+        raise ValueError("require R > 0, tau_y >= 0, m > 0 and n > 0")
+    scalar = np.ndim(tau_w) == 0
+    tw = np.asarray(tau_w, float)
+    a = np.abs(tw)
+    d = np.maximum(a - tau_y, 0.0)
+    safe_a = np.where(a > tau_y, a, 1.0)
     bracket = d**2 / (3.0 * n + 1.0) + 2.0 * tau_y * d / (2.0 * n + 1.0) + tau_y**2 / (n + 1.0)
-    return np.pi * R**3 * n * d ** (1.0 + 1.0 / n) / (m ** (1.0 / n) * tau_w**3) * bracket
+    q_mag = np.pi * R**3 * n * d ** (1.0 + 1.0 / n) / (m ** (1.0 / n) * safe_a**3) * bracket
+    out = np.where(a > tau_y, np.sign(tw) * q_mag, 0.0)
+    return float(out) if scalar else out
 
 
 def tube_flow_rate(tau_w: float, R: float, rate_function, tau_y: float, order: int = 60) -> float:
     """Flow rate in a tube, ``(pi R^3/tau_w^3) int_{tau_y}^{tau_w} tau^2 rate(tau) d tau``, for any yield-stress model."""
-    if tau_w <= tau_y:
+    if abs(tau_w) <= tau_y:
         return 0.0
-    tau, w = gauss_nodes(tau_y, tau_w, order)
-    return float(np.pi * R**3 / tau_w**3 * np.sum(w * tau**2 * rate_function(tau)))
+    tw = abs(float(tau_w))
+    tau, w = gauss_nodes(tau_y, tw, order)
+    q = float(np.pi * R**3 / tw**3 * np.sum(w * tau**2 * rate_function(tau)))
+    return float(np.copysign(q, tau_w))
 
 
-def tube_velocity_bingham(r, tau_w: float, R: float, tau_y: float, eta_p: float) -> np.ndarray:
-    """Velocity profile of a Bingham liquid in a tube, with the plug for ``r <= R tau_y/tau_w``."""
-    r = np.asarray(r, float)
-    rp = plug_radius(tau_w, tau_y, R)
-    rr = np.maximum(r, rp)
-    return tau_w * R / (2.0 * eta_p) * (1.0 - (rr / R) ** 2) - tau_y * R / eta_p * (1.0 - rr / R)
+def tube_velocity_bingham(r, tau_w: float, R: float, tau_y: float, eta_p: float):
+    """Velocity profile of a Bingham liquid in a tube, with the plug for ``|r| <= R tau_y/|tau_w|``."""
+    scalar = np.ndim(r) == 0
+    r_arr = np.abs(np.asarray(r, float))
+    if abs(tau_w) <= tau_y:
+        return 0.0 if scalar else np.zeros_like(r_arr)
+    tw = abs(float(tau_w))
+    rp = plug_radius(tw, tau_y, R)
+    rr = np.maximum(r_arr, rp)
+    vel = np.copysign(1.0, tau_w) * (tw * R / (2.0 * eta_p) * (1.0 - (rr / R) ** 2) - tau_y * R / eta_p * (1.0 - rr / R))
+    return float(vel) if scalar else vel
 
 
 def bottle_wall_stress(rho: float, g: float, H: float, D: float, L: float) -> float:
@@ -134,8 +167,11 @@ def bottle_wall_stress(rho: float, g: float, H: float, D: float, L: float) -> fl
 
 
 def sag_thickness(tau_y: float, rho: float, g: float, angle: float = np.pi / 2) -> float:
-    """Largest thickness of a layer that stays on a wall inclined at ``angle`` to the horizontal."""
-    return tau_y / (rho * g * np.sin(angle))
+    """Largest thickness of a layer that stays on a wall inclined at ``angle`` (in ``(0, pi)``) to the horizontal."""
+    s = float(np.sin(angle))
+    if tau_y < 0.0 or rho <= 0.0 or g <= 0.0 or s <= 1e-15:
+        raise ValueError("require tau_y >= 0, rho > 0, g > 0 and sin(angle) > 0")
+    return float(tau_y / (rho * g * s))
 
 
 def fit_bingham(rate, stress) -> tuple[float, float]:
@@ -146,13 +182,24 @@ def fit_bingham(rate, stress) -> tuple[float, float]:
 
 def fit_casson(rate, stress) -> tuple[float, float]:
     """Least-squares Casson constants ``(tau_y, eta_c)`` from a linear fit of ``sqrt(stress)`` on ``sqrt(rate)``."""
-    slope, icpt = np.polyfit(np.sqrt(np.asarray(rate, float)), np.sqrt(np.asarray(stress, float)), 1)
-    return float(icpt**2), float(slope**2)
+    r_arr, s_arr = np.asarray(rate, float), np.asarray(stress, float)
+    if np.any(r_arr < 0.0) or np.any(s_arr < 0.0):
+        raise ValueError("rate and stress must be non-negative")
+    slope, icpt = np.polyfit(np.sqrt(r_arr), np.sqrt(s_arr), 1)
+    if slope < 0.0:
+        raise ValueError("fitted Casson viscosity slope is negative")
+    return float(max(icpt, 0.0) ** 2), float(slope**2)
 
 
 def extension_parameter(L) -> float:
     """Normalised third invariant ``III_2D / [2 (-II_2D/3)^(3/2)]``: 1 uniaxial, 0 planar or shear, -1 equibiaxial."""
-    _, i2, i3 = invariants_2d(L)
-    if i2 == 0.0:
+    A = 2.0 * rate_of_deformation(L)
+    norm_a = float(np.linalg.norm(A))
+    if norm_a == 0.0:
         raise ValueError("the rate of deformation is zero")
-    return float(i3 / (2.0 * (-i2 / 3.0) ** 1.5))
+    i1, i2, i3 = invariants_2d(L)
+    if abs(i1) > 1e-10 * norm_a:
+        raise ValueError("extension_parameter requires an incompressible velocity gradient (tr D = 0)")
+    if i2 >= 0.0:
+        raise ValueError("the deviatoric rate of deformation is zero")
+    return float(np.clip(i3 / (2.0 * (-i2 / 3.0) ** 1.5), -1.0, 1.0))
