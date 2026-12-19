@@ -1,0 +1,206 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Ruff lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip ruff
+      - run: ruff check .
+
+  minimal-core-wheel:
+    name: Pure-NumPy core wheel (no SciPy or Matplotlib)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build wheel and verify pure-NumPy runtime in isolated venv
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel --outdir /tmp/dist
+          python -m venv /tmp/min_env
+          /tmp/min_env/bin/python -m pip install --upgrade pip
+          /tmp/min_env/bin/pip install /tmp/dist/rheoconst-*.whl
+          cd /tmp
+          /tmp/min_env/bin/python - << 'PY'
+          import importlib.metadata, importlib.util, sys, types
+
+          assert importlib.util.find_spec("scipy") is None, "scipy must not be installed with core wheel"
+          assert importlib.util.find_spec("matplotlib") is None, "matplotlib must not be installed with core wheel"
+
+          import rheoconst as rc
+          dist_ver = importlib.metadata.version("rheoconst")
+          assert rc.__version__ == dist_ver, f"__version__ {rc.__version__!r} != dist {dist_ver!r}"
+
+          core_modules = [
+              name for name in rc.__all__
+              if isinstance(getattr(rc, name), types.ModuleType)
+          ]
+          assert len(core_modules) == 16, f"expected 16 core modules in __all__, got {len(core_modules)}"
+          assert "scipy" not in sys.modules
+          assert "matplotlib" not in sys.modules
+
+          try:
+              _ = rc.plotting
+          except ModuleNotFoundError:
+              pass
+          else:
+              raise AssertionError("rheoconst.plotting must raise ModuleNotFoundError without matplotlib")
+
+          sig = rc.stress.principal_stresses([[1.0, 0.0, 0.0], [0.0, 3.0, -1.0], [0.0, -1.0, 3.0]])
+          assert abs(float(sig[2]) - 4.0) < 1e-12
+          print(f"Pure-NumPy core wheel OK (v{rc.__version__}, {len(core_modules)} modules, sigma_max=4)")
+          PY
+
+  sdist:
+    name: Source distribution (sdist) build & full pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build, unpack, and test source distribution
+        env:
+          MPLBACKEND: Agg
+          OPENBLAS_NUM_THREADS: "1"
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --sdist --outdir /tmp/sdist_dist
+          mkdir -p /tmp/sdist_check
+          tar -xzf /tmp/sdist_dist/*.tar.gz -C /tmp/sdist_check --strip-components=1
+          cd /tmp/sdist_check
+          pip install -e ".[test]"
+          pytest -p no:cacheprovider -W error -q
+
+  isolated-numpy1:
+    name: NumPy 1.26 / SciPy 1.12 compatibility (Python 3.10)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+      - name: Install NumPy 1.26 / SciPy 1.12 baseline and run full pytest
+        env:
+          MPLBACKEND: Agg
+          OPENBLAS_NUM_THREADS: "1"
+        run: |
+          python -m pip install --upgrade pip
+          pip install "numpy==1.26.4" "scipy==1.12.0" "matplotlib==3.8.4" "pyparsing<3.3" "pytest>=8.0" "nbformat>=5.9,<6" "markdown-it-py>=3.0" "pyyaml>=6.0"
+          pip install --no-deps --no-build-isolation -e .
+          pytest -p no:cacheprovider -W error -q
+
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: ubuntu-latest
+            python-version: "3.14"
+          - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[test]"
+      - name: Run full test suite
+        env:
+          MPLBACKEND: Agg
+          OPENBLAS_NUM_THREADS: "1"
+        run: pytest -p no:cacheprovider -W error -q
+
+  notebooks:
+    name: Execute all 32 notebooks cleanly (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install package and notebook execution dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[notebooks]"
+      - name: Execute all 16 chapters and 16 solution notebooks in parallel
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: |
+          python - << 'PY'
+          import os
+          import time
+          from concurrent.futures import ProcessPoolExecutor, as_completed
+          from pathlib import Path
+          import nbclient, nbformat
+
+          def run_one(path_str: str) -> str:
+              os.environ.pop("MPLBACKEND", None)
+              p = Path(path_str)
+              for attempt in range(3):
+                  nb = nbformat.read(p, as_version=4)
+                  try:
+                      nbclient.NotebookClient(
+                          nb,
+                          timeout=600,
+                          kernel_name="python3",
+                          resources={"metadata": {"path": str(p.parent)}},
+                      ).execute()
+                      break
+                  except RuntimeError as exc:
+                      if "Kernel died before replying" in str(exc) and attempt < 2:
+                          time.sleep(1.5 * (attempt + 1))
+                          continue
+                      raise
+              for idx, cell in enumerate(nb.cells):
+                  if cell.cell_type != "code":
+                      continue
+                  for out in cell.get("outputs", []):
+                      if out.get("output_type") == "stream" and out.get("name") == "stderr":
+                          txt = out.get("text", "").strip()
+                          assert not txt, f"{path_str} cell {idx} emitted stderr: {txt!r}"
+              return path_str
+
+          files = sorted(str(p) for p in Path("notebooks").rglob("*.ipynb")) + sorted(
+              str(p) for p in Path("solutions").rglob("*.ipynb")
+          )
+          assert len(files) == 32, f"Expected 32 notebooks, found {len(files)}"
+          with ProcessPoolExecutor(max_workers=2) as pool:
+              futs = {pool.submit(run_one, f): f for f in files}
+              for fut in as_completed(futs):
+                  print("ok", fut.result(), flush=True)
+          PY

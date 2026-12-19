@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: "If you use this book or rheoconst in teaching or research, please cite it as below."
+type: software
+title: "Rheology Constitutive Laws by Computing"
+version: "1.0.0"
+date-released: "2026-12-19"
+authors:
+  - family-names: Wang
+    given-names: Yanwei
+    affiliation: "Department of Chemical and Materials Engineering, School of Engineering, Nazarbayev University, Astana, Kazakhstan"
+    orcid: "https://orcid.org/0000-0002-8488-9833"
+    email: yanwei.wang@nu.edu.kz
+    website: "https://research.nu.edu.kz/en/persons/yanwei-wang/"
+repository-code: "https://github.com/ktwyw/rheology-constitutive-laws"
+url: "https://ktwyw.github.io/rheology-constitutive-laws/"
+license:
+  - MIT
+  - CC-BY-4.0
+keywords:
+  - rheology
+  - constitutive equations
+  - stress tensor
+  - viscoelasticity
+  - non-Newtonian fluids
+  - computational rheology
+abstract: >-
+  An open companion book of 16 executed Jupyter chapter notebooks, 16 executed worked-solution notebooks (64 exercises) and a pure-NumPy core Python package (rheoconst) on stress, deformation and the classical constitutive equations of rheology. Every model is checked against an independent calculation.
+references:
+  - type: book
+    title: "Rheology: Principles, Measurements, and Applications"
+    authors:
+      - family-names: Macosko
+        given-names: Christopher W.
+    publisher:
+      name: Wiley-VCH
+      city: New York
+    year: 1994
+    isbn: "978-0-471-18575-8"
+    url: "https://macosko.cems.umn.edu/macosko-textbooks"
+    notes: "The classic textbook (Chapters 1 to 4) on which this companion project is primarily based."

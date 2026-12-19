@@ -1,0 +1,13 @@
+include LICENSE
+include DATA_LICENSE.md
+include CITATION.cff
+include CHANGELOG.md
+include CONTRIBUTING.md
+include README.md
+include myst.yml
+recursive-include docs *.md *.png *.gif *.css
+recursive-include notebooks *.ipynb
+recursive-include solutions *.ipynb
+recursive-include scripts *.py
+recursive-include tests *.py
+global-exclude __pycache__ *.py[cod] .DS_Store

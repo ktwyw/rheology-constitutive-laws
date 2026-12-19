@@ -1,0 +1,9 @@
+*.ipynb text eol=lf linguist-documentation=false
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.cff text eol=lf
+*.png binary
+*.gif binary
+* text=auto

@@ -1,0 +1,31 @@
+/* Prevent wide KaTeX display equations from overlapping their right-aligned \tag{...}. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+}
+
+.katex-display > .katex:has(> .katex-html > .tag) {
+  display: inline-block;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding-left: 3.25em;
+  padding-right: 3.25em;
+}
+
+.katex-display > .katex:has(> .katex-html > .tag) > .katex-html {
+  display: block;
+  position: relative;
+}
+
+.katex-display > .katex:has(> .katex-html > .tag) > .katex-html > .tag {
+  position: absolute;
+  right: -3.25em;
+}
+
+/* Suppress MyST's duplicate auto-generated CrossRef bibliography footer;
+   every chapter has a curated Suggested references section and docs/references.md
+   provides the verified project bibliography. */
+.myst-bibliography {
+  display: none !important;
+}

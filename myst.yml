@@ -1,0 +1,118 @@
+# Jupyter Book 2 (mystmd) configuration
+version: 1
+project:
+  title: "Rheology Constitutive Laws by Computing"
+  description: "Stress, deformation and the classical constitutive equations of rheology: the elastic solid, the viscous liquid, linear and nonlinear viscoelasticity — 16 executed notebooks with every model checked against an independent calculation."
+  keywords:
+    - rheology
+    - constitutive equations
+    - stress tensor
+    - viscoelasticity
+    - non-Newtonian fluids
+    - learning by computing
+  authors:
+    - name: Yanwei Wang
+      email: yanwei.wang@nu.edu.kz
+      orcid: 0000-0002-8488-9833
+      url: https://research.nu.edu.kz/en/persons/yanwei-wang/
+      affiliations:
+        - Department of Chemical and Materials Engineering, School of Engineering, Nazarbayev University, Astana, Kazakhstan
+  license:
+    content: CC-BY-4.0
+    code: MIT
+  github: https://github.com/ktwyw/rheology-constitutive-laws
+  numbering:
+    equation: false
+  exclude:
+    - README.md
+    - CHANGELOG.md
+    - CONTRIBUTING.md
+    - DATA_LICENSE.md
+    - _build/**
+  toc:
+    - file: docs/intro.md
+    - title: "Part I — The elastic solid"
+      children:
+        - file: notebooks/part1_elastic_solid/01_stress_tensor.ipynb
+          title: "01 · The stress tensor"
+        - file: solutions/part1_elastic_solid/01_solutions.ipynb
+          title: "01 · Solutions"
+        - file: notebooks/part1_elastic_solid/02_finite_deformation.ipynb
+          title: "02 · Finite deformation"
+        - file: solutions/part1_elastic_solid/02_solutions.ipynb
+          title: "02 · Solutions"
+        - file: notebooks/part1_elastic_solid/03_neo_hookean.ipynb
+          title: "03 · The neo-Hookean solid and the general elastic solid"
+        - file: solutions/part1_elastic_solid/03_solutions.ipynb
+          title: "03 · Solutions"
+        - file: notebooks/part1_elastic_solid/04_equations_of_motion.ipynb
+          title: "04 · Equations of motion and boundary conditions"
+        - file: solutions/part1_elastic_solid/04_solutions.ipynb
+          title: "04 · Solutions"
+    - title: "Part II — The viscous liquid"
+      children:
+        - file: notebooks/part2_viscous_liquid/05_newtonian.ipynb
+          title: "05 · The velocity gradient and the Newtonian liquid"
+        - file: solutions/part2_viscous_liquid/05_solutions.ipynb
+          title: "05 · Solutions"
+        - file: notebooks/part2_viscous_liquid/06_generalized_newtonian.ipynb
+          title: "06 · Generalised Newtonian liquids"
+        - file: solutions/part2_viscous_liquid/06_solutions.ipynb
+          title: "06 · Solutions"
+        - file: notebooks/part2_viscous_liquid/07_plastic.ipynb
+          title: "07 · Plastic behaviour"
+        - file: solutions/part2_viscous_liquid/07_solutions.ipynb
+          title: "07 · Solutions"
+        - file: notebooks/part2_viscous_liquid/08_energy_balance.ipynb
+          title: "08 · The energy balance"
+        - file: solutions/part2_viscous_liquid/08_solutions.ipynb
+          title: "08 · Solutions"
+    - title: "Part III — Linear viscoelasticity"
+      children:
+        - file: notebooks/part3_linear_viscoelasticity/09_linear_viscoelastic.ipynb
+          title: "09 · The general linear viscoelastic model"
+        - file: solutions/part3_linear_viscoelasticity/09_solutions.ipynb
+          title: "09 · Solutions"
+        - file: notebooks/part3_linear_viscoelasticity/10_material_functions.ipynb
+          title: "10 · Small-strain material functions"
+        - file: solutions/part3_linear_viscoelasticity/10_solutions.ipynb
+          title: "10 · Solutions"
+        - file: notebooks/part3_linear_viscoelasticity/11_spectrum_fitting.ipynb
+          title: "11 · Fitting a relaxation spectrum to data"
+        - file: solutions/part3_linear_viscoelasticity/11_solutions.ipynb
+          title: "11 · Solutions"
+    - title: "Part IV — Nonlinear viscoelasticity"
+      children:
+        - file: notebooks/part4_nonlinear_viscoelasticity/12_nonlinear_phenomena.ipynb
+          title: "12 · Nonlinear phenomena"
+        - file: solutions/part4_nonlinear_viscoelasticity/12_solutions.ipynb
+          title: "12 · Solutions"
+        - file: notebooks/part4_nonlinear_viscoelasticity/13_second_order_ucm.ipynb
+          title: "13 · The second-order fluid and the upper-convected Maxwell model"
+        - file: solutions/part4_nonlinear_viscoelasticity/13_solutions.ipynb
+          title: "13 · Solutions"
+        - file: notebooks/part4_nonlinear_viscoelasticity/14_lodge.ipynb
+          title: "14 · The Lodge rubber-like liquid"
+        - file: solutions/part4_nonlinear_viscoelasticity/14_solutions.ipynb
+          title: "14 · Solutions"
+        - file: notebooks/part4_nonlinear_viscoelasticity/15_kbkz.ipynb
+          title: "15 · K-BKZ and damping functions"
+        - file: solutions/part4_nonlinear_viscoelasticity/15_solutions.ipynb
+          title: "15 · Solutions"
+        - file: notebooks/part4_nonlinear_viscoelasticity/16_differential_models.ipynb
+          title: "16 · Differential models"
+        - file: solutions/part4_nonlinear_viscoelasticity/16_solutions.ipynb
+          title: "16 · Solutions"
+    - title: "Reference"
+      children:
+        - file: docs/notation.md
+          title: "Notation"
+        - file: docs/errata_check.md
+          title: "Independent checks"
+        - file: docs/references.md
+          title: "References"
+site:
+  template: book-theme
+  options:
+    logo_text: Rheology Constitutive Laws by Computing
+    style: docs/custom.css
