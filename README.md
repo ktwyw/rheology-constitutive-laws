@@ -11,13 +11,13 @@
 [![code: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE)
 [![text: CC BY 4.0](https://img.shields.io/badge/text-CC%20BY%204.0-lightgrey)](DATA_LICENSE.md)
 
-<img src="docs/images/stress_ellipsoid.gif" width="720" alt="Animation: the traction vector on a plane that turns about a principal axis traces an ellipse, and the normal and shear stress on the plane trace Mohr's circle">
+<a href="docs/images/stress_ellipsoid.gif"><img src="docs/images/stress_ellipsoid.gif" width="820" alt="Animation: the traction vector on a plane that turns about a principal axis traces the Lamé stress ellipse while normal and shear stress trace Mohr's circle"></a>
 
-<p><em>Chapter 1: as a plane turns about a principal axis of the stress (principal stresses 4 and 1 kPa in the plane of the figure), the traction on it traces an ellipse and its normal and shear components trace Mohr's circle. Drawn by <code>scripts/make_animations.py</code> from the package.</em></p>
+<p><em>Part I in motion (Chapter 1): as a cut plane turns about a principal axis of the stress tensor (principal stresses 4 and 1 kPa in the plane of the figure), the traction vector <b>t</b> = <b>n</b> · <b>T</b> (<code>st.traction</code>) traces the Lamé stress ellipse (left) while its normal and shear components trace Mohr's circle at angle 2θ (right) (<code>scripts/make_animations.py</code>).</em></p>
 
 </div>
 
-Every constitutive law in rheology connects a stress to a deformation. This book builds those laws from the beginning — the stress tensor, finite deformation, the neo-Hookean solid, the Newtonian and generalised Newtonian liquids, linear viscoelasticity, and the nonlinear integral and differential models of polymer rheology — and computes each with **`rheoconst`** (a compact NumPy package) in executed notebooks, so that every formula meets an independent check: a force balance, a finite-difference solution, an eigenvalue solver or a convergence study.
+Every constitutive law in rheology connects a stress to a deformation. This book builds those laws from the beginning — the stress tensor, finite deformation, the neo-Hookean and general hyperelastic solids, the Newtonian, generalised Newtonian and viscoplastic liquids, linear viscoelasticity, and the nonlinear integral and differential models of polymer rheology — and computes each with **`rheoconst`** (a compact Python package whose 16-module physics core requires **NumPy alone**) in executed notebooks, so that every formula meets an independent check: a force balance, a finite-difference or finite-volume solution, an eigenvalue solver, or a grid-convergence study. All **16 chapters** and **16 worked-solution notebooks** (64 exercises) are stored executed at 180 DPI with the Josey et al. (2024) scientific colormap, paired with [Notation](docs/notation.md), [Independent checks of textbook statements](docs/errata_check.md), and [References](docs/references.md).
 
 > **Based on.** This project is based primarily on Professor Christopher W. Macosko's classic textbook *Rheology: Principles, Measurements, and Applications* (Wiley-VCH, New York, 1994; ISBN 978-0-471-18575-8; [author's page](https://macosko.cems.umn.edu/macosko-textbooks), [publisher's page](https://www.wiley.com/en-us/shop/polymer-science-technology-general/rheology-principles-measurements-and-applications-p-9780471185758)), here Chapters 1 to 4 (the stress tensor, elastic solid, viscous liquid, linear and nonlinear viscoelasticity). It is an independent computational companion, not affiliated with or endorsed by the author or the publisher. No text, figure or table of the textbook is reproduced.
 
@@ -34,7 +34,7 @@ Or browse the executed notebooks on the [book site](https://ktwyw.github.io/rheo
 
 ## Status
 
-Complete (release `1.1.0`). All 16 chapter notebooks and their 16 solution notebooks are executed in fresh kernels at 180 DPI, and every model is compared with an independent calculation. The book covers Chapters 1 to 4 of the textbook in 16 chapters; their contents are summarised under [Roadmap](#roadmap).
+Complete (release `1.2.0`): all 16 chapter notebooks and 16 worked-solution notebooks (64 exercises) are executed in fresh kernels at 180 DPI, and every model is verified against an independent analytical, quadrature, finite-difference, finite-volume, eigenvalue, or Monte Carlo calculation. The book covers Chapters 1 to 4 of Macosko (1994) in 16 chapters; their contents are summarised under [What's inside](#whats-inside) and [Roadmap](#roadmap).
 
 ## What the checks show
 
@@ -46,9 +46,9 @@ Complete (release `1.1.0`). All 16 chapter notebooks and their 16 solution noteb
 |---|---|---|---|
 | Cauchy formula (Ch. 1) | traction $\mathbf t=\mathbf n\cdot\mathbf T$, Eq. (1.5) | force balance on a tetrahedron by quadrature | $2\times10^{-14}$ |
 | Symmetry of the stress (Ch. 1) | $T_{jk}=T_{kj}$, Eq. (1.8) | moment balance on a cube by Gauss quadrature | $3\times10^{-15}$ |
-| Principal stresses (Ch. 1) | closed form, Eq. (1.16), and Jacobi rotations | LAPACK `eigh`, 200 random tensors | $1\times10^{-14}$ (both); Jacobi needs 2 to 4 sweeps |
-| Invariants (Ch. 1) | $I$, $II$, $III$, Eq. (1.14) | 1000 random rotations of the axes | $3\times10^{-15}$ |
-| Nearly equal roots (Ch. 1) | closed form against Jacobi | gap from $10^{-1}$ to $10^{-11}$ | closed form reaches $3\times10^{-8}$; Jacobi stays at $5\times10^{-15}$ |
+| Principal stresses (Ch. 1) | closed form, Eq. (1.16), and Jacobi rotations | LAPACK `eigh`, 1000 random tensors | $1\times10^{-14}$ (both); Jacobi needs 2 to 4 sweeps |
+| Invariants (Ch. 1) | $I_T$, $II_T$, $III_T$, Eq. (1.14) | 1000 random rotations of the axes | $3\times10^{-15}$ |
+| Nearly equal roots (Ch. 1) | closed form against Jacobi | gap from $10^{-1}$ to $10^{-11}$ | closed form reaches $5\times10^{-9}$; Jacobi stays at $5\times10^{-15}$ |
 | Deformation gradient of a twisted rod (Ch. 2) | closed form in Cartesian components | central differences of the motion, 200 points | second order, $3\times10^{-11}$ |
 | Polar decomposition (Ch. 2) | Newton iteration, Eq. (2.5) | singular value decomposition (SciPy), 1000 gradients | $1\times10^{-14}$; 5 to 10 iterations |
 | Meaning of the invariants (Ch. 2) | mean squares $I_B/3$ and $II_B/3$, Eq. (2.15) | Gauss quadrature over the sphere; random directions | $2\times10^{-16}$; statistical error with slope $-0.50$ |
@@ -74,7 +74,7 @@ Complete (release `1.1.0`). All 16 chapter notebooks and their 16 solution noteb
 | Wall shear rate from data (Ch. 6) | Eq. (6.12) with a numerical derivative | true rate of the model melt at the wall stress | second order, $9\times10^{-6}$ at 64 points per decade |
 | Pressure flow with sideways shearing (Ch. 6) | quadrature with bisection for the drag stress | finite volumes for both velocity components | second order, $2\times10^{-5}$ |
 | Tensor law (Ch. 6) | $\boldsymbol\tau=2\eta(\dot\gamma)\mathbf D$ | rotated axes, 200 random flows | $7\times10^{-16}$ |
-| Bingham and Herschel–Bulkley tube flow (Ch. 7) | Eqs. (7.8) and (7.9) | Gauss quadrature of the general integral, 200 wall stresses | $3\times10^{-11}$ and $3\times10^{-13}$ |
+| Bingham and Herschel–Bulkley tube flow (Ch. 7) | Eqs. (7.8) and (7.9) | Gauss quadrature of the general integral, 200 wall stresses | $2\times10^{-13}$ and $3\times10^{-13}$ |
 | Regularised model (Ch. 7) | Papanastasiou law with increasing $a$ | Buckingham–Reiner equation | difference falls as $1/a$, $1\times10^{-5}$ at 100 s |
 | Plug without a yield surface (Ch. 7) | plug radius $R\tau_y/\tau_w$, Eq. (7.6) | finite-volume solution with the regularised law | 3.43 against 3.40 mm at 1 per cent rate threshold (ideal Eq. 7.6: 3.33 mm) |
 | Yield criterion (Ch. 7) | von Mises measure of the stress | rotated axes and added pressure, 200 flows | $9\times10^{-16}$ |
@@ -95,7 +95,7 @@ Complete (release `1.1.0`). All 16 chapter notebooks and their 16 solution noteb
 | Creep by stepping (Ch. 10) | stress-controlled mode update | retardation spectrum | $3\times10^{-5}$ at 400 points per decade; order 1.5 |
 | Kramers–Kronig (Ch. 10) | storage modulus, Eq. (10.2) | principal-value integral of the loss modulus, Eq. (10.10) | $3\times10^{-7}$ |
 | Linear fit (Ch. 11) | least squares on relative deviations | noise-free moduli of a known five-mode spectrum | $2\times10^{-15}$ |
-| Levenberg–Marquardt (Ch. 11) | own solver in logarithmic variables | known spectrum from a start wrong by factors of two; library trust-region solver on noisy data | $2\times10^{-15}$; relaxation times within $10^{-7}$ |
+| Levenberg–Marquardt (Ch. 11) | own solver in logarithmic variables | known spectrum from initial values perturbed by factors of two; library trust-region solver on noisy data | $2\times10^{-15}$; relaxation times within $10^{-7}$ |
 | Non-negative least squares (Ch. 11) | own active-set solver | library routine; optimality conditions | $3\times10^{-15}$; gradient $10^{-16}$ on the active set |
 | Jacobian (Ch. 11) | analytic | central differences | second order in the step |
 | Noise statistics (Ch. 11) | noise times $\sqrt{1-N/2M}$ | 300 synthetic data sets, 13 modes | 2.50 against 2.49 per cent |
@@ -116,11 +116,11 @@ Complete (release `1.1.0`). All 16 chapter notebooks and their 16 solution noteb
 | Elastic recoil (Ch. 14) | symmetrised eigenvector solution | retardation spectrum of Chapter 10; direct simulation at zero shear stress | $3\times10^{-8}$; $1\times10^{-3}$ |
 | Energy balance (Ch. 14) | work done on the liquid | stored plus dissipated energy | $3\times10^{-9}$ |
 | Start-up with a kernel (Ch. 15) | Gauss–Legendre panels, Eq. (15.6) | adaptive quadrature with a library matrix exponential, three flows and three kernels | $4\times10^{-14}$ |
-| Known cases (Ch. 15) | Lodge kernel; two-exponential kernel | closed forms of Chapters 14 and 12 | $5\times10^{-15}$; $1\times10^{-7}$ |
+| Known cases (Ch. 15) | Lodge kernel; two-exponential kernel | closed forms of Chapters 14 and 12 | $5\times10^{-15}$; $6\times10^{-14}$ |
 | Lodge–Meissner relation (Ch. 15) | first normal stress difference over shear stress equals the strain | tensor evaluation after a step of 3, five kernels | six digits |
 | Potential (Ch. 15) | Doi–Edwards kernel | finite differences of Currie's potential; integrability condition | $8\times10^{-11}$; the three empirical kernels have no potential |
 | Orientation average (Ch. 15) | Currie's closed form | quadrature over the unit sphere | within 2.5 per cent in shear to a strain of 10 and in uniaxial extension |
-| Steady state (Ch. 16) | Newton's method with continuation from rest | closed forms for the Giesekus, Johnson–Segalman and White–Metzner models; library root finder for the others | $4\times10^{-14}$ or better over six decades of rate; $2\times10^{-16}$ |
+| Steady state (Ch. 16) | Newton's method with continuation from rest | closed forms for the Giesekus, Johnson–Segalman and White–Metzner models; library root finder for the others | $7\times10^{-16}$ or better over six decades of rate; $2\times10^{-16}$ |
 | Time integration (Ch. 16) | classical Runge–Kutta, 400 steps | adaptive library solver, start-up of shear for four models | $1\times10^{-8}$ or better; fourth order |
 | Low rates (Ch. 16) | all models at a dimensionless rate of 0.001 | second-order fluid limits | first normal stress coefficient to five digits for five smooth models (0.9994 for White–Metzner); normal stress ratio equal to minus half the constant; Trouton ratio 3.002 to 3.003 |
 | Step strain (Ch. 16) | integration through a fast ramp | closed-form damping functions of the Larson and Johnson–Segalman models, Eq. (16.8) | four digits |
@@ -128,19 +128,23 @@ Complete (release `1.1.0`). All 16 chapter notebooks and their 16 solution noteb
 
 Independent derivations and numerical checks of statements of Chapters 1 to 4 of Macosko (1994) are catalogued in [docs/errata_check.md](docs/errata_check.md).
 
+## Physics in motion
+
+<p align="center">
+<a href="docs/images/startup_overshoot.gif"><img src="docs/images/startup_overshoot.gif" width="820" alt="Animation: start-up of shear of one Giesekus mode at four Weissenberg numbers, showing shear stress and first normal-stress overshoot"></a>
+</p>
+
+<p align="center"><em>Part IV (Chapter 16): start-up of steady shear of a single Giesekus mode (&alpha; = 0.3, <code>dm.giesekus</code> integrated via <code>cv.integrate_stress</code>) across four Weissenberg numbers. Shear-stress overshoot grows and shifts to shorter dimensionless times as Wi increases (left), whereas first normal-stress overshoot peaks at roughly twice the shear strain (right) (<code>scripts/make_animations.py</code>).</em></p>
+
+<p align="center">
+<a href="docs/images/lodge_memory.gif"><img src="docs/images/lodge_memory.gif" width="820" alt="Animation: kinematic schematic of an isochoric material element stretched uniaxially alongside extensional stress growth of a five-mode Lodge liquid"></a>
+</p>
+
+<p align="center"><em>Part IV (Chapter 14): kinematic schematic of an isochoric material element stretched uniaxially at &epsilon;&#775; = 0.5 s<sup>&minus;1</sup> alongside exact five-mode Lodge extensional stress growth (<code>lg.startup_extension</code>). The transient extensional viscosity &eta;<sub>E</sub><sup>+</sup>(t) departs upward from the linear Trouton envelope 3&eta;<sup>+</sup>(t) within the first unit of Hencky strain, producing strong strain hardening without any nonlinear material constant (<code>scripts/make_animations.py</code>).</em></p>
+
 ## Gallery
 
-All gallery panels are extracted from the executed 180-DPI chapter notebooks (`scripts/make_gallery.py`; the exported PNGs live in [`docs/images/`](docs/images)). The three animations are drawn from the package by `scripts/make_animations.py`.
-
-<p align="center">
-<img src="docs/images/startup_overshoot.gif" width="720" alt="Animation: start-up of shear of one Giesekus mode at four rates, shear stress and first normal stress difference"><br>
-<em>Chapter 16: start-up of shear of one Giesekus mode (α = 0.3, assumed) at four dimensionless rates. The overshoot of the shear stress grows with the rate, and the first normal stress difference overshoots later.</em>
-</p>
-
-<p align="center">
-<img src="docs/images/lodge_memory.gif" width="720" alt="Animation: a material element of a Lodge liquid is stretched at a constant rate while its extensional stress growth coefficient rises above the linear viscoelastic curve">
-<br><em>Chapter 14: a five-mode Lodge liquid stretched at 0.5 s⁻¹. The stress growth coefficient leaves the linear viscoelastic curve within the first unit of Hencky strain: strain hardening without any nonlinear constant.</em>
-</p>
+All gallery panels are extracted directly from the executed 180-DPI chapter notebooks (`scripts/make_gallery.py`; the 33 exported PNGs live in [`docs/images/`](docs/images)).
 
 
 <table align="center">
@@ -231,14 +235,19 @@ pytest -q
 
 ```python
 import numpy as np
-from rheoconst import stress as st
+from rheoconst import differential as dm, stress as st
 
-# A stress state in kPa (the worked example of Chapter 1)
+# Principal stresses and invariants of a 3D stress state in kPa (Chapter 1)
 T = np.array([[1.0, 0.0, 0.0], [0.0, 3.0, -1.0], [0.0, -1.0, 3.0]])
-n = np.array([1.0, 1.0, 0.0]) / np.sqrt(2.0)
-t = st.traction(T, n)                        # force per area on the plane with normal n
-sigma = st.principal_stresses(T)             # roots of the characteristic equation
-print(t, sigma, st.invariants(T))
+sigma = st.principal_stresses(T)
+I1, I2, I3 = st.invariants(T)
+print(f"sigma = ({sigma[0]:.1f}, {sigma[1]:.1f}, {sigma[2]:.1f}) kPa | invariants = ({I1:.0f}, {I2:.0f}, {I3:.0f})")
+# -> sigma = (1.0, 2.0, 4.0) kPa | invariants = (7, 14, 8)
+
+# Exact single-mode Giesekus steady shear at Wi = 5 (Chapter 16)
+eta, psi1, psi2 = dm.giesekus_shear_exact(5.0, eta0=1000.0, lam=1.0, alpha=0.3)
+print(f"eta = {eta:.2f} Pa s | Psi1 = {psi1:.2f} Pa s^2 | -Psi2/Psi1 = {-psi2 / psi1:.4f}")
+# -> eta = 232.79 Pa s | Psi1 = 205.97 Pa s^2 | -Psi2/Psi1 = 0.0920
 ```
 
 ## What's inside
@@ -340,33 +349,21 @@ myst.yml              Jupyter Book 2 configuration
 
 ## Scope and limitations
 
-- Ch. 1: small cuts of a continuum with no body couples; stress is symmetric; sign convention tension positive, T = −pI + τ; the closed-form roots lose accuracy to about 1e-8 when two roots nearly coincide (Jacobi rotations do not).
-- Ch. 2: local description of one material point between two states; incompressible formulas need det F = 1; the small-strain tensor is second-order accurate and fails for finite rotations.
-- Ch. 3: perfectly elastic, isotropic, incompressible solids; neo-Hookean adequate to stretches of about 1.5; Mooney–Rivlin constants fitted in tension do not predict biaxial extension.
-- Ch. 4: static equilibrium without weight or inertia, far from the ends; equilibria are not tested for stability; thin-wall formulas are second-order accurate when the mid-wall radius is used.
-- Ch. 5: incompressible Newtonian liquids; accumulated deformation by a matrix exponential needs a steady homogeneous flow; the flow-type parameter is not objective in general flows.
-- Ch. 6: steady, fully developed, isothermal shear-dominated flows without wall slip; no normal stresses, memory or extensional thickening; the power law holds only in its fitted range.
-- Ch. 7: ideal yield stress without creep, elasticity or thixotropy below yield; no wall slip; fitted constants hold only in the fitted range of shear rates.
-- Ch. 8: Newtonian liquid with exponential temperature dependence, constant conductivity and heat capacity, isothermal walls and developed profiles; large computed temperature rises exceed the range of the viscosity law.
-- Ch. 9: small strains only; no rate-dependent viscosity, normal stresses or strain hardening; a discrete spectrum is not unique and is reliable only inside the time window of the data.
-- Ch. 10: linear range only; the zero-shear viscosity and the steady-state compliance are terminal quantities that need frequencies below the reciprocal of the longest relaxation time, or creep for several retardation times; conversions are unreliable near the ends of the data window.
-- Ch. 11: a fitted discrete spectrum represents the data inside their window; its moduli and relaxation times are not material constants, and the viscosity and steady-state compliance extrapolated from it are unreliable unless the data reach the terminal zone.
-- Ch. 12: numbers for one model melt (integral model with a two-exponential damping function); the second normal stress difference is zero in this model; the Cox–Merz and mirror rules are empirical; extension depends on an assumed invariant parameter.
-- Ch. 13: the second-order fluid holds for slow, slowly varying flows only and has no memory in time; the upper-convected Maxwell model has constant viscosity and first normal stress coefficient, no second normal stress difference, and an extensional stress that is unbounded above half the reciprocal relaxation time.
-- Ch. 14: the Lodge liquid is the multi-mode upper-convected Maxwell model and shares its limits (no shear thinning, no strain softening, no second normal stress difference, unbounded extensional stress); the ultimate recoil equal to half the normal stress ratio is a property of this model.
-- Ch. 15: factorable kernels assume time–strain separability, which fails at short times for narrow-distribution entangled liquids; reversible damping overpredicts stresses after strain reversal; kernels fitted in shear and uniaxial extension are extrapolations in other flows.
-- Ch. 16: nonlinear constants are assumed and must be fitted to nonlinear data; single modes give unrealistic high-rate slopes; models with a slip term oscillate in start-up and give negative stress after large steps; several models have no steady extension above a critical rate; molecular models are not covered.
+- **Part I — Elastic solids (Ch. 1–4):** symmetric Cauchy stress without body couples, tension-positive convention $\mathbf{T} = -p\mathbf{I} + \boldsymbol{\tau}$, and isotropic incompressible hyperelasticity with $\det\mathbf{F} = 1$. Static equilibria in torsion and inflation neglect inertia, end effects and elastic bifurcation stability; neo-Hookean laws lose accuracy beyond moderate stretch, $\lambda \gtrsim 1.5$, and Mooney–Rivlin constants fitted solely in uniaxial tension do not determine equibiaxial response uniquely.
+- **Part II — Viscous, viscoplastic and non-isothermal liquids (Ch. 5–8):** incompressible generalised Newtonian and ideal yield-stress models capture steady shear-dominated channel flows without memory, normal stresses, thixotropy or wall slip; non-isothermal Couette and capillary balances assume developed profiles, constant thermal properties and isothermal walls within the validity window of the viscosity–temperature law.
+- **Part III — Linear viscoelasticity and inverse spectra (Ch. 9–11):** Boltzmann superposition and discrete Prony spectra apply strictly in the small-strain linear regime; discrete relaxation modes fitted over a finite frequency window are non-unique empirical representations rather than molecular constants, and extrapolated $\eta_0$ or $J_e^0$ values require terminal-zone data where $\omega\lambda_{\max} \ll 1$.
+- **Part IV — Nonlinear viscoelasticity (Ch. 12–16):** factorable K-BKZ models assume time–strain separability (which breaks down during strain reversal or short-time retraction of narrow-distribution melts), UCM and Lodge models exhibit constant shear viscosity and unbounded steady extensional stress above $\lambda\dot{\varepsilon} = 1/2$, and differential models with non-affine slip, $\xi > 0$, can oscillate in start-up or yield negative step-shear damping at large strains.
 
 ## Roadmap
 
-All 16 chapters are published. The book follows the textbook in 16 chapters. **Part I, the elastic solid (Ch. 1–4):** stress tensor; finite deformation; neo-Hookean and general elastic solids; equations of motion with tube inflation and torsion. **Part II, the viscous liquid (Ch. 5–8):** velocity gradient and the Newtonian liquid; generalised Newtonian models with pipe and slit flow; plastic behaviour and extensional thickening; balance equations with viscous heating. **Part III, linear viscoelasticity (Ch. 9–11):** the general linear model; small-strain material functions, interconversion and Kramers–Kronig relations; fitting the relaxation modulus. **Part IV, nonlinear viscoelasticity (Ch. 12–16):** nonlinear phenomena; the second-order fluid and the upper-convected Maxwell model; the Lodge integral equation; K-BKZ models with damping functions; Giesekus, PTT, White–Metzner and Johnson–Segalman models, with one synthetic liquid compared in all flows.
+All 16 chapters and 16 worked-solution notebooks are complete and published, forming the constitutive-modelling volume (Macosko, 1994, Chapters 1–4) alongside [rheometry-by-computing](https://github.com/ktwyw/rheometry-by-computing) (Chapters 5–8: shear, extensional and dynamic rheometry) and [rheology-complex-fluids](https://github.com/ktwyw/rheology-complex-fluids) (Chapters 10–11: suspensions, colloids and polymeric liquids). Planned future extensions include non-separable multi-step strain-reversal integral tests and thermodynamic GENERIC/bracket checks for differential models.
 
 Corrections, additional textbook checks and suggestions are welcome through the [issue tracker](https://github.com/ktwyw/rheology-constitutive-laws/issues).
 
 ## Author
 
 Yanwei Wang · Department of Chemical and Materials Engineering, School of Engineering, Nazarbayev University, Astana, Kazakhstan  
-[yanwei.wang@nu.edu.kz](mailto:yanwei.wang@nu.edu.kz) · [NU Research Portal](https://research.nu.edu.kz/en/persons/yanwei-wang/) · ORCID [0000-0002-8488-9833](https://orcid.org/0000-0002-8488-9833) · GitHub [@ktwyw](https://github.com/ktwyw)
+[wangyanwei@gmail.com](mailto:wangyanwei@gmail.com) · [NU Research Portal](https://research.nu.edu.kz/en/persons/yanwei-wang/) · ORCID [0000-0002-8488-9833](https://orcid.org/0000-0002-8488-9833) · GitHub [@ktwyw](https://github.com/ktwyw)
 
 ## Citing
 
@@ -376,7 +373,7 @@ If you use this book or `rheoconst` in teaching or research, please cite it usin
 @software{wang2026rheoconst,
   author  = {Wang, Yanwei},
   title   = {Rheology Constitutive Laws by Computing},
-  version = {1.1.0},
+  version = {1.2.0},
   year    = {2026},
   url     = {https://github.com/ktwyw/rheology-constitutive-laws}
 }
@@ -385,4 +382,4 @@ If you use this book or `rheoconst` in teaching or research, please cite it usin
 ## License
 
 - **Code (`rheoconst/`, `tests/`, `scripts/`, notebook code cells):** [MIT License](LICENSE).
-- **Text, figures and notebook outputs:** [CC BY 4.0](DATA_LICENSE.md). See [DATA_LICENSE.md](DATA_LICENSE.md) for third-party attribution (including the colour set adapted from Josey et al., *Nature* 636, 635–639, 2024).
+- **Text, figures, animations and notebook outputs:** [CC BY 4.0](DATA_LICENSE.md). See [DATA_LICENSE.md](DATA_LICENSE.md) for third-party attribution (including the colour set adapted from Josey et al., *Nature* 636, 635–639, 2024).

@@ -8,18 +8,19 @@ Sign convention: tension is positive, the total stress is $\mathbf T=-p\mathbf I
 | $\mathbf t$, $\mathbf n$ | traction on a plane; unit normal of the plane | Pa; – |
 | $p$, $\boldsymbol\tau$ | pressure; extra stress, $\mathbf T=-p\mathbf I+\boldsymbol\tau$ | Pa |
 | $N_1$, $N_2$ | first and second normal stress differences $\tau_{11}-\tau_{22}$, $\tau_{22}-\tau_{33}$ | Pa |
-| $I$, $II$, $III$ | invariants of the stress, Eq. (1.14) | Pa, Pa², Pa³ |
+| $I_T$, $II_T$, $III_T$ | invariants of the stress tensor, Eq. (1.14) | Pa, Pa², Pa³ |
+| $\varepsilon_{ijk}$, $\mathbf w$ | alternating symbol and axial torque-density vector, Eq. (1.7) | –; Pa |
 | $\sigma_1\le\sigma_2\le\sigma_3$ | principal stresses | Pa |
 | $\chi$ | extinction angle, between the larger principal axis and the flow direction | rad |
 | $\mathbf x'$, $\mathbf x$ | position of a material point in the reference (past) and present state | m |
 | $\mathbf F$ | deformation gradient, $F_{ij}=\partial x_i/\partial x'_j$ | – |
-| $\mathbf R$, $\mathbf U$, $\mathbf V$ | rotation and right and left stretch tensors, $\mathbf F=\mathbf R\cdot\mathbf U=\mathbf V\cdot\mathbf R$ | – |
+| $\mathbf R$, $\mathbf U$, $\mathbf V$, $\omega$ | rotation and right and left stretch tensors, $\mathbf F=\mathbf R\cdot\mathbf U=\mathbf V\cdot\mathbf R$; polar rotation angle in simple shear, Eq. (2.6) | –; rad |
 | $\mathbf B$, $\mathbf C$ | Finger tensor $\mathbf F\cdot\mathbf F^{\mathsf T}$ and Cauchy–Green tensor $\mathbf F^{\mathsf T}\cdot\mathbf F$ | – |
 | $I_B$, $II_B$, $III_B$ | invariants of the Finger tensor, Eq. (2.14) | – |
 | $\lambda$, $\lambda_i$ | extension ratio; principal stretches | – |
 | $\gamma$ | shear strain | – |
 | $\alpha$ | stretch of a material line, Eq. (2.8) (Chapter 2); constant of the Giesekus model and of the Larson model (Chapter 16) | – |
-| $\boldsymbol\epsilon$ | infinitesimal strain tensor, Eq. (2.17) | – |
+| $\boldsymbol\epsilon$, $\mathbf E$, $\mathbf H$ | infinitesimal strain tensor, Green–Lagrange strain and Hencky logarithmic strain, Eqs. (2.16)–(2.17) | – |
 | $G$ | shear modulus | Pa |
 | $E$ | tensile (Young's) modulus, $3G$ for an incompressible solid (Chapter 3); activation energy of the viscosity, Eq. (8.5) (Chapter 8); sum of squared relative deviations (Chapter 11) | Pa (Ch. 3); J mol⁻¹ (Ch. 8); – (Ch. 11) |
 | $g_1$, $g_2$ | material functions of the general elastic solid, Eq. (3.8) | Pa |
@@ -37,8 +38,9 @@ Sign convention: tension is positive, the total stress is $\mathbf T=-p\mathbf I
 | $A$, $B$, $a$, $b$ | reference and present inner and outer radii of a thick tube | m |
 | $\mathbf L$ | velocity gradient, $L_{ij}=\partial v_i/\partial x_j$ | s⁻¹ |
 | $\mathbf D$, $\mathbf W$ | rate of deformation and vorticity tensors, Eq. (5.5) | s⁻¹ |
+| $I_{2D}$, $II_{2D}$, $III_{2D}$ | invariants of $2\mathbf D$, Eq. (5.9) | s⁻¹, s⁻², s⁻³ |
 | $\dot\gamma$ | shear rate; in general $\sqrt{-II_{2D}}$, Eq. (5.10) | s⁻¹ |
-| $\dot\epsilon$ | extension rate | s⁻¹ |
+| $\dot\epsilon$, $\epsilon$ | Hencky extension rate and Hencky strain (Chapters 5, 12–16); $\epsilon$ also denotes the Phan-Thien–Tanner constant in Chapter 16 | s⁻¹; – |
 | $\eta$ | viscosity | Pa s |
 | $\eta_u$, $\eta_b$, $\eta_p$ | uniaxial, equibiaxial and planar extensional viscosities | Pa s |
 | $\Phi$ | rate of viscous dissipation per volume, Eq. (5.17) | W m⁻³ |
@@ -66,13 +68,12 @@ Sign convention: tension is positive, the total stress is $\mathbf T=-p\mathbf I
 | $G(t)$, $M(s)$ | relaxation modulus; memory function, minus its derivative | Pa; Pa s⁻¹ |
 | $G_k$, $\lambda_k$, $G_e$ | modulus and relaxation time of mode $k$; equilibrium modulus | Pa; s; Pa |
 | $H(\lambda)$ | relaxation spectrum, modulus per unit of the logarithm of the relaxation time | Pa |
-| $\eta^+$, $\eta^{-}$ | stress growth and stress decay coefficients in shear | Pa s |
-| $\eta_E^+$ | stress growth coefficient in uniaxial extension | Pa s |
+| $\eta^+(t,\dot\gamma)$, $\eta^{-}(t,\dot\gamma)$, $\eta_E^+(t,\dot\epsilon)$ | shear stress growth and decay coefficients and uniaxial extensional stress growth coefficient (rate-independent in Part III, rate-dependent in Part IV) | Pa s |
 | $a_T$, $b_T$ | horizontal and vertical shift factors of time–temperature superposition | – |
-| $G'$, $G''$ | storage and loss moduli | Pa |
+| $G'$, $G''$, $G^{\ast}$ | storage, loss and complex moduli | Pa |
 | $\delta$ | phase angle between stress and strain; its tangent is the loss tangent | – |
 | $\omega$, $\gamma_0$ | angular frequency and strain amplitude of an oscillation | rad s⁻¹; – |
-| $\eta'$, $\eta''$ | parts of the complex viscosity in phase and out of phase with the strain rate | Pa s |
+| $\eta'$, $\eta''$, $\eta^{\ast}$ | real, imaginary and complex dynamic viscosities, Eq. (10.3) | Pa s |
 | $J(t)$, $J_r(t)$ | creep compliance; recoverable compliance | Pa⁻¹ |
 | $J_g$, $J_j$, $\tau_j$ | instantaneous compliance; compliance and retardation time of retardation mode $j$ | Pa⁻¹; Pa⁻¹; s |
 | $J_e^0$, $\lambda_0$ | steady-state compliance; mean relaxation time, the viscosity times this compliance | Pa⁻¹; s |
@@ -86,12 +87,8 @@ Sign convention: tension is positive, the total stress is $\mathbf T=-p\mathbf I
 | $\Psi_1$, $\Psi_2$ | first and second normal stress coefficients; a subscript 0 marks the low-rate limit | Pa s² |
 | $h(\gamma)$ | damping function, the ratio of the stress after a step strain to its linear value | – |
 | $F(\gamma)$ | strain measure in shear, the strain times the damping function | – |
-| $\eta^+(t,\dot\gamma)$, $\eta_E^+(t,\dot\epsilon)$ | stress growth coefficients in shear and in uniaxial extension | Pa s |
-| $\dot\epsilon$, $\epsilon$ | Hencky strain rate and Hencky strain | s⁻¹; – |
 | $\overset{\nabla}{\mathbf A}$ | upper-convected derivative of a tensor, Eq. (13.2) | s⁻¹ times the unit of the tensor |
-| $\mathbf L$, $\mathbf D$, $\mathbf W$ | velocity gradient, its symmetric part and its antisymmetric part (Chapter 5) | s⁻¹ |
 | $\Psi_{1,0}$, $\Psi_{2,0}$ | low-rate normal stress coefficients, constants of the second-order fluid | Pa s² |
-| $\eta_u$, $\eta_b$ | steady uniaxial and equibiaxial extensional viscosities | Pa s |
 | $m$ | ratio of the second to the first principal extension rate: minus one half uniaxial, one equibiaxial, zero planar | – |
 | $\boldsymbol\sigma$ | stress of a Maxwell mode including its isotropic part, the extra stress plus the modulus times the identity | Pa |
 | $\mathbf B(t,t')$ | relative Finger tensor between the past time and the present, Eq. (14.5) | – |
@@ -108,6 +105,6 @@ Sign convention: tension is positive, the total stress is $\mathbf T=-p\mathbf I
 | $\mathbf S$ | strain measure of a kernel, Eq. (15.6) | – |
 | $\mathbf Q$ | Doi–Edwards orientation tensor with independent alignment | – |
 | $\mathbf f_c$, $\mathbf f_d$ | build-up and decay terms added to the upper-convected Maxwell equation, Eq. (16.1) | Pa s⁻¹ |
-| $\epsilon$ | constant of the Phan-Thien–Tanner model in Chapter 16; elsewhere the Hencky strain | – |
-| $a$ | constant of the White–Metzner model | – |
+| $f$, $\chi$, $R_{+}$, $R_{-}$, $k$ | Giesekus shear auxiliary parameters, Eqs. (16.4)–(16.5); Giesekus uniaxial branches, Eq. (16.7); Johnson–Segalman effective slip rate scale $\sqrt{\xi(2-\xi)}\dot\gamma$, Eq. (16.8) | –; rad; –; –; s⁻¹ |
+| $a$ | constant of the White–Metzner model (Chapter 16); Cross/Carreau–Yasuda/Papanastasiou parameter elsewhere | – |
 | $\dot\epsilon_c$ | extension rate above which a model has no steady state, Eq. (16.6) | s⁻¹ |

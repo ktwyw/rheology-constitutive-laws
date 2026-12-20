@@ -6,6 +6,8 @@ imported only inside the functions that need it, so that the core package works 
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 __all__ = [
@@ -119,8 +121,8 @@ def cube_torque(T, edge: float = 1.0, order: int = 6) -> np.ndarray:
             n[axis] = sign
             t = n @ T
             u, v = [(1, 2), (2, 0), (0, 1)][axis]
-            for xi, wi in zip(xg, wg):
-                for yi, wj in zip(xg, wg):
+            for xi, wi in zip(xg, wg, strict=True):
+                for yi, wj in zip(xg, wg, strict=True):
                     x = np.zeros(3)
                     x[axis] = sign * 0.5 * edge
                     x[u], x[v] = xi, yi
@@ -293,8 +295,8 @@ def surface_power(T, L, edge: float = 1.0, order: int = 4) -> float:
             n = np.zeros(3)
             n[axis] = sign
             t = n @ T
-            for xi, wi in zip(x, w):
-                for xj, wj in zip(x, w):
+            for xi, wi in zip(x, w, strict=True):
+                for xj, wj in zip(x, w, strict=True):
                     pos = np.zeros(3)
                     pos[axis] = 0.5 * edge * sign
                     pos[(axis + 1) % 3], pos[(axis + 2) % 3] = xi, xj
@@ -466,7 +468,7 @@ def boltzmann_quad(rate, t: float, G, lam, Ge: float = 0.0, t_start: float = 0.0
 
 
 def box_spectrum_modulus(t, H0: float, lam_min: float, lam_max: float):
-    """Relaxation modulus of the box spectrum ``H = H0`` for ``lam_min < lam < lam_max``: ``H0 [E1(t/lam_max) - E1(t/lam_min)]``."""
+    """Box-spectrum relaxation modulus ``H = H0`` on ``(lam_min, lam_max)``: ``H0 [E1(t/lam_max) - E1(t/lam_min)]``."""
     from scipy.special import exp1
 
     t = np.asarray(t, float)
@@ -480,8 +482,19 @@ def maxwell_ode(rate, t_eval, G, lam, rtol: float = 1e-10) -> np.ndarray:
     G = np.asarray(G, float)
     lam = np.asarray(lam, float)
     t_eval = np.asarray(t_eval, float)
-    sol = solve_ivp(lambda t, y: -y / lam + G * rate(t), (0.0, t_eval[-1]), np.zeros_like(G), t_eval=t_eval,
-                    method="Radau", rtol=rtol, atol=1e-12 * G.sum(), jac=lambda t, y: np.diag(-1.0 / lam))
+    t0 = float(t_eval[0])
+    g_scale = float(G.sum())
+    atol = 1e-13 * (g_scale if g_scale > 0.0 else 1.0)
+    sol = solve_ivp(
+        lambda t, y: -y / lam + G * rate(t),
+        (t0, float(t_eval[-1])),
+        np.zeros_like(G),
+        t_eval=t_eval,
+        method="Radau",
+        rtol=rtol,
+        atol=atol,
+        jac=lambda t, y: np.diag(-1.0 / lam),
+    )
     return sol.y.sum(axis=0)
 
 
@@ -515,9 +528,13 @@ def convolution_identity(t: float, G, lam, Ge: float = 0.0) -> float:
 
     edges = np.concatenate([[0.0], np.logspace(-9, 0, 28) * 0.5 * t])
     total = 0.0
-    for a, b in zip(edges[:-1], edges[1:]):
-        total += quad(lambda s: float(relaxation_modulus(t - s, G, lam, Ge)) * compliance(s), a, b, epsabs=0.0, epsrel=1e-12)[0]
-        total += quad(lambda s: float(relaxation_modulus(s, G, lam, Ge)) * compliance(t - s), a, b, epsabs=0.0, epsrel=1e-12)[0]
+    for a, b in zip(edges[:-1], edges[1:], strict=True):
+        total += quad(
+            lambda s: float(relaxation_modulus(t - s, G, lam, Ge)) * compliance(s), a, b, epsabs=0.0, epsrel=1e-12
+        )[0]
+        total += quad(
+            lambda s: float(relaxation_modulus(s, G, lam, Ge)) * compliance(t - s), a, b, epsabs=0.0, epsrel=1e-12
+        )[0]
     return float(total)
 
 
@@ -529,13 +546,44 @@ def kramers_kronig_storage(omega: float, loss_modulus, w_low: float = 1e-9, w_hi
     """
     from scipy.integrate import quad
 
-    def f(x):
-        return loss_modulus(x) / x
+    lo = max(min(w_low, 1e-9 * omega), np.finfo(float).tiny)
+    hi = min(max(w_high, 1e9 * omega), np.finfo(float).max)
+    log_w = math.log(omega)
+    u_lo, u_mid_lo = math.log(lo), math.log(0.5 * omega)
+    u_mid_hi, u_hi = math.log(2.0 * omega), math.log(hi)
+    pts_lo = [0.0] if u_lo < 0.0 < u_mid_lo else None
+    pts_hi = [0.0] if u_mid_hi < 0.0 < u_hi else None
 
-    pv = quad(lambda x: -f(x) / (x + omega), 0.5 * omega, 2.0 * omega, weight="cauchy", wvar=omega, epsabs=0.0, epsrel=1e-11)[0]
-    low = quad(lambda u: f(np.exp(u)) * np.exp(u) / (omega**2 - np.exp(2 * u)), np.log(w_low), np.log(0.5 * omega), epsabs=0.0, epsrel=1e-11, limit=400)[0]
-    high = quad(lambda u: f(np.exp(u)) * np.exp(u) / (omega**2 - np.exp(2 * u)), np.log(2.0 * omega), np.log(w_high), epsabs=0.0, epsrel=1e-11, limit=400)[0]
-    return float(2.0 * omega**2 / np.pi * (pv + low + high))
+    low = quad(
+        lambda u: loss_modulus(math.exp(u)) / (1.0 - math.exp(2.0 * (u - log_w))),
+        u_lo,
+        u_mid_lo,
+        points=pts_lo,
+        epsabs=0.0,
+        epsrel=1e-11,
+        limit=400,
+    )[0]
+    high = quad(
+        lambda u: -loss_modulus(math.exp(u)) * math.exp(2.0 * (log_w - u)) / (1.0 - math.exp(2.0 * (log_w - u))),
+        u_mid_hi,
+        u_hi,
+        points=pts_hi,
+        epsabs=0.0,
+        epsrel=1e-11,
+        limit=400,
+    )[0]
+    scale = max(abs(low + high), abs(loss_modulus(omega)), 1e-300)
+    pv = quad(
+        lambda s: -(loss_modulus(s * omega) / s) / (s + 1.0),
+        0.5,
+        2.0,
+        weight="cauchy",
+        wvar=1.0,
+        epsabs=1e-12 * scale,
+        epsrel=1e-11,
+        limit=200,
+    )[0]
+    return float(2.0 / math.pi * (pv + low + high))
 
 
 def nnls_scipy(A, b) -> np.ndarray:
@@ -580,13 +628,23 @@ def factorable_shear_quad(t: float, rate: float, G, lam, damping) -> tuple[float
 
     if t <= 0.0:
         return 0.0, 0.0
+    u_hi = float(np.log(t))
+    u_lo = min(u_hi, float(np.log(float(np.min(lam))))) - 40.0
+    pts = [p for p in (float(np.log(float(np.min(lam)))), float(np.log(float(np.max(lam))))) if u_lo < p < u_hi]
+    gt = float(relaxation_modulus(t, G, lam))
     out = []
     for power in (1, 2):
-        def integrand(u, power=power):
-            return float(memory_function(np.exp(u), G, lam)) * float(damping(rate * np.exp(u))) * (rate * np.exp(u)) ** power * np.exp(u)
 
-        val = quad(integrand, np.log(t) - 40.0, np.log(t), epsabs=0.0, epsrel=1e-12, limit=400)[0]
-        out.append(val + float(relaxation_modulus(t, G, lam)) * float(damping(rate * t)) * (rate * t) ** power)
+        def integrand(u, power=power):
+            s = float(np.exp(u))
+            mem = float(memory_function(s, G, lam))
+            if mem == 0.0:
+                return 0.0
+            return mem * float(damping(rate * s)) * (rate * s) ** power * s
+
+        val = quad(integrand, u_lo, u_hi, points=pts or None, epsabs=0.0, epsrel=1e-12, limit=400)[0]
+        tail = gt * float(damping(rate * t)) * (rate * t) ** power if gt > 0.0 else 0.0
+        out.append(float(val + tail))
     return out[0], out[1]
 
 
@@ -598,15 +656,42 @@ def factorable_uniaxial_quad(t: float, rate: float, G, lam, damping, alpha: floa
 
     if t <= 0.0:
         return 0.0
+    u_hi = float(np.log(t))
+    u_lo = min(u_hi, float(np.log(float(np.min(lam))))) - 40.0
+    pts = [p for p in (float(np.log(float(np.min(lam)))), float(np.log(float(np.max(lam))))) if u_lo < p < u_hi]
 
     def kernel(s):
-        stretch = np.exp(rate * s)
-        i1, i2 = stretch**2 + 2.0 / stretch, stretch**-2 + 2.0 * stretch
-        return float(damping(np.sqrt(max(alpha * i1 + (1.0 - alpha) * i2 - 3.0, 0.0)))) * (stretch**2 - 1.0 / stretch)
+        rs = float(rate * s)
+        if abs(rs) <= 150.0:
+            stretch = math.exp(rs)
+            i1, i2 = stretch**2 + 2.0 / stretch, stretch**-2 + 2.0 * stretch
+            return float(damping(math.sqrt(max(alpha * i1 + (1.0 - alpha) * i2 - 3.0, 0.0)))) * (
+                stretch**2 - 1.0 / stretch
+            )
+        rs_c = max(min(rs, 340.0), -340.0)
+        if rs >= 0.0:
+            strain = math.exp(rs_c) * math.sqrt(max(alpha + 2.0 * (1.0 - alpha) * math.exp(-rs_c), 0.0))
+            d_val = float(damping(strain))
+            if d_val == 0.0 or abs(rs) > 340.0 and d_val < 1e-200:
+                return 0.0
+            return d_val * math.exp(2.0 * rs_c)
+        strain = math.exp(-rs_c) * math.sqrt(max((1.0 - alpha) + 2.0 * alpha * math.exp(rs_c), 0.0))
+        d_val = float(damping(strain))
+        if d_val == 0.0 or abs(rs) > 340.0 and d_val < 1e-200:
+            return 0.0
+        return -d_val * math.exp(-rs_c)
 
-    val = quad(lambda u: float(memory_function(np.exp(u), G, lam)) * kernel(np.exp(u)) * np.exp(u), np.log(t) - 40.0, np.log(t),
-               epsabs=0.0, epsrel=1e-12, limit=400)[0]
-    return float(val + float(relaxation_modulus(t, G, lam)) * kernel(t))
+    def integrand(u):
+        s = float(np.exp(u))
+        mem = float(memory_function(s, G, lam))
+        if mem == 0.0:
+            return 0.0
+        return mem * kernel(s) * s
+
+    val = quad(integrand, u_lo, u_hi, points=pts or None, epsabs=0.0, epsrel=1e-12, limit=400)[0]
+    gt = float(relaxation_modulus(t, G, lam))
+    tail = gt * kernel(t) if gt > 0.0 else 0.0
+    return float(val + tail)
 
 
 def stress_ode(rate_function, velocity_gradient, t_eval, eta0: float, lam: float, rtol: float = 1e-11) -> np.ndarray:
@@ -625,8 +710,18 @@ def stress_ode(rate_function, velocity_gradient, t_eval, eta0: float, lam: float
             return L_const
 
     t_eval = np.asarray(t_eval, float)
-    sol = solve_ivp(lambda t, y: rate_function(y.reshape(3, 3), grad(t), eta0, lam).ravel(), (0.0, t_eval[-1]), np.zeros(9),
-                    t_eval=t_eval, method="DOP853", rtol=rtol, atol=1e-13 * max(eta0 / lam, 1.0))
+    t0 = float(t_eval[0])
+    g_scale = float(eta0 / lam)
+    atol = 1e-13 * (g_scale if g_scale > 0.0 else 1.0)
+    sol = solve_ivp(
+        lambda t, y: rate_function(y.reshape(3, 3), grad(t), eta0, lam).ravel(),
+        (t0, float(t_eval[-1])),
+        np.zeros(9),
+        t_eval=t_eval,
+        method="DOP853",
+        rtol=rtol,
+        atol=atol,
+    )
     return sol.y.T.reshape(-1, 3, 3)
 
 
@@ -650,6 +745,7 @@ def doi_edwards_orientation(F, order: int = 60) -> np.ndarray:
     For small strains its deviatoric part is that of the Finger tensor.
     """
     F = np.asarray(F, float)
+    F = F / max(float(np.max(np.abs(F))), 1e-300)
     x, w = np.polynomial.legendre.leggauss(order)
     phi = (np.arange(2 * order) + 0.5) * np.pi / order
     ct, ph = np.meshgrid(x, phi, indexing="ij")
@@ -658,7 +754,9 @@ def doi_edwards_orientation(F, order: int = 60) -> np.ndarray:
     wt = np.repeat(w, 2 * order) / (4.0 * order)
     v = u @ F.T
     v2 = np.sum(v * v, axis=1)
-    return 5.0 * np.einsum("n,na,nb->ab", wt / v2, v, v)
+    safe_v2 = np.where(v2 > 0.0, v2, 1.0)
+    w_v2 = np.where(v2 > 0.0, wt / safe_v2, 0.0)
+    return 5.0 * np.einsum("n,na,nb->ab", w_v2, v, v)
 
 
 def kernel_startup_quad(t: float, L, G, lam, kernel) -> np.ndarray:
@@ -673,13 +771,36 @@ def kernel_startup_quad(t: float, L, G, lam, kernel) -> np.ndarray:
     if t <= 0.0:
         return float(relaxation_modulus(0.0, G, lam)) * strain_measure(np.eye(3), kernel)
 
-    def S(s):
-        F = expm(L * s)
-        return strain_measure(F @ F.T, kernel)
+    u_hi = float(np.log(t))
+    u_lo = min(u_hi, float(np.log(float(np.min(lam))))) - 40.0
+    pts = [p for p in (float(np.log(float(np.min(lam)))), float(np.log(float(np.max(lam))))) if u_lo < p < u_hi]
 
-    val = quad_vec(lambda u: float(memory_function(np.exp(u), G, lam)) * S(np.exp(u)) * np.exp(u), np.log(t) - 40.0, np.log(t),
-                   epsabs=0.0, epsrel=1e-11, limit=2000)[0]
-    return val + float(relaxation_modulus(t, G, lam)) * S(t)
+    l_norm = float(np.linalg.norm(L))
+
+    def S(s):
+        k_sq = max(0, int(np.ceil(np.log2(max(l_norm * s / 50.0, 1.0)))))
+        s_scaled = float(np.ldexp(s, -k_sq))
+        F = expm(L * s_scaled)
+        Finv = expm(-L * s_scaled)
+        with np.errstate(over="ignore", invalid="ignore"):
+            for _ in range(k_sq):
+                F = F @ F
+                Finv = Finv @ Finv
+            B = F @ F.T
+            Binv = Finv.T @ Finv
+        return strain_measure(B, kernel, Binv=Binv)
+
+    def integrand(u):
+        s = float(np.exp(u))
+        mem = float(memory_function(s, G, lam))
+        if mem == 0.0:
+            return np.zeros((3, 3))
+        return mem * S(s) * s
+
+    val = quad_vec(integrand, u_lo, u_hi, points=pts or None, epsabs=0.0, epsrel=1e-11, limit=2000)[0]
+    gt = float(relaxation_modulus(t, G, lam))
+    tail = gt * S(t) if gt > 0.0 else np.zeros((3, 3))
+    return val + tail
 
 
 def steady_root_scipy(rate_function, L, eta0: float, lam: float, guess=None) -> np.ndarray:
@@ -689,7 +810,12 @@ def steady_root_scipy(rate_function, L, eta0: float, lam: float, guess=None) -> 
     L = np.asarray(L, float)
     G = eta0 / lam
     x0 = (eta0 * (L + L.T) if guess is None else np.asarray(guess, float)).ravel() / G
-    sol = root(lambda y: rate_function(G * y.reshape(3, 3), L, eta0, lam).ravel() * lam / G, x0, method="hybr", tol=1e-13)
+    sol = root(
+        lambda y: rate_function(G * y.reshape(3, 3), L, eta0, lam).ravel() * lam / G,
+        x0,
+        method="hybr",
+        tol=1e-13,
+    )
     if not sol.success:
         return np.full((3, 3), np.nan)
     return G * sol.x.reshape(3, 3)

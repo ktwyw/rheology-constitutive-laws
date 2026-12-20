@@ -35,7 +35,7 @@ from rheoconst import thermal as th
 
 
 def test_package_lazy_submodules_pure_numpy_isolation_and_exports():
-    assert rheoconst.__version__ == "1.1.0"
+    assert rheoconst.__version__ == "1.2.0"
     proc = subprocess.run(
         [
             sys.executable,
@@ -44,7 +44,7 @@ def test_package_lazy_submodules_pure_numpy_isolation_and_exports():
                 "import sys, rheoconst; "
                 "assert 'scipy' not in sys.modules, 'scipy loaded eagerly'; "
                 "assert 'matplotlib' not in sys.modules, 'matplotlib loaded eagerly'; "
-                "assert rheoconst.__version__ == '1.1.0'"
+                "assert rheoconst.__version__ == '1.2.0'"
             ),
         ],
         capture_output=True,
@@ -333,3 +333,146 @@ def test_plotting_style_colormaps_panel_labels_and_slope_triangle():
         pl.palette(True)
     assert len(pl.palette(5)) == 5
     assert len(pl.palette(9)) == 9
+
+
+def test_v120_continuum_viscous_and_thermal_asymptotic_precision():
+    # Hydrostatic pressure invariance of shear traction in stress.normal_shear
+    T_gpa = -1.0e9 * np.eye(3) + np.array([[0.0, 2.5, 0.0], [2.5, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    tn, ts = st.normal_shear(T_gpa, [1.0, 0.0, 0.0])
+    assert tn == pytest.approx(-1.0e9, rel=1e-14)
+    assert ts == pytest.approx(2.5, rel=1e-13)
+
+    # 2x2-minor second invariant free of I1^2 - tr(A^2) diagonal cancellation
+    assert df.invariants(df.finger(df.uniaxial(1.0e6)))[1] == pytest.approx(2.0e6, rel=1e-11)
+    assert st.invariants(np.diag([1.0e10, 1.0e-7, 0.0]))[1] == pytest.approx(1000.0, rel=1e-12)
+
+    # Scale-invariant normals, right-handed Jacobi basis, and Nanson area_ratio across 240 decades
+    _, vecs_rh, _ = st.jacobi_eigh(np.diag([2.0, 1.0, 3.0]))
+    assert np.linalg.det(vecs_rh) == pytest.approx(1.0, abs=1e-14)
+    for scale in (1.0e-200, 1.0e200):
+        assert st.jacobi_eigh(scale * np.array([[1.0, 2.0, 0.0], [2.0, 3.0, 0.0], [0.0, 0.0, 1.0]]))[0] / scale == pytest.approx(
+            [2.0 - np.sqrt(5.0), 1.0, 2.0 + np.sqrt(5.0)], rel=1e-13
+        )
+    assert df.area_ratio(1.0e120 * np.eye(3), [1.0, 0.0, 0.0]) == pytest.approx(1.0e240, rel=1e-13)
+    assert df.area_ratio(1.0e-120 * np.eye(3), [1.0, 0.0, 0.0]) == pytest.approx(1.0e-240, rel=1e-13)
+
+    # Rotated extreme-stretch hyperelastic extra_stress & cancellation-free thick-tube inflation
+    Q_rot = df.rotation(0.61)
+    tau_rot = el.extra_stress(Q_rot @ df.uniaxial(1.0e6), lambda i1, i2: el.mooney_rivlin(i1, i2, 0.15, 0.05))
+    assert np.all(np.isfinite(tau_rot))
+    nh_unit = lambda i1, i2: el.neo_hookean(i1, i2, 1.0)
+    assert eq.tube_pressure_thick(1.0e5, 1.0e-4, 2.0e-4, nh_unit) == pytest.approx(np.log(2.0), rel=1e-12)
+    assert eq.tube_pressure_thick_neo_hookean(1.0 + 1.0e-9, 1.0, 1.0 + 1.0e-9, 1.0) == pytest.approx(4.0e-18, rel=1e-7)
+
+    # Signed slit_power_law, overflow-proof Carreau-Yasuda inversion, near-yield Bingham velocity, and 0-ULP Couette wall BCs
+    qp_s, gwp_s = gnf.slit_power_law(120.0, 2.0e-3, 10.0, 0.4)
+    qn_s, gwn_s = gnf.slit_power_law(-120.0, 2.0e-3, 10.0, 0.4)
+    assert qn_s == pytest.approx(-qp_s, rel=1e-14) and gwn_s == pytest.approx(-gwp_s, rel=1e-14)
+    cy_sharp = lambda g: gnf.carreau_yasuda(g, 1.0, 0.0, 10.0, 0.1, a=10.0)
+    r_inv = gnf.rate_from_stress(500.0, cy_sharp)
+    assert r_inv * cy_sharp(r_inv) == pytest.approx(500.0, rel=1e-10)
+    eps_y = 1.0e-11
+    tw_ny = 20.0 * (1.0 + eps_y)
+    assert pl_mod.tube_velocity_bingham(0.0, tw_ny, 0.01, 20.0, 0.5) == pytest.approx(
+        0.01 * (tw_ny - 20.0) ** 2 / (2.0 * 0.5 * tw_ny), rel=1e-9
+    )
+    th_tiny, _ = th.couette_exact([0.0, 0.5, 1.0], 1.0e-16)
+    assert th_tiny[0] == 0.0 and th_tiny[2] == 0.0 and th_tiny[1] == pytest.approx(1.25e-17, rel=1e-12)
+
+
+def test_v120_viscoelastic_asymptotics_nnls_and_stiff_rk4():
+    G_ldpe = np.array([1.29e5, 9.48e4, 5.86e4, 2.67e4, 9.80e3, 1.89e3, 1.80e2, 1.21e0])
+    LAM_ldpe = np.array([1e-4, 1e-3, 1e-2, 1e-1, 1e0, 1e1, 1e2, 1e3])
+
+    # C1 & C5: Doi-Edwards & PSM large-stretch plateau preservation + high-rate shear_material_functions
+    s_de_300 = kb.startup_stress(300.0, kn.uniaxial(1.0), [100.0], [1.0e4], kb.kernel_doi_edwards())
+    s_de_400 = kb.startup_stress(400.0, kn.uniaxial(1.0), [100.0], [1.0e4], kb.kernel_doi_edwards())
+    assert s_de_400[0, 0] - s_de_400[1, 1] == pytest.approx(s_de_300[0, 0] - s_de_300[1, 1], rel=1e-4)
+    assert s_de_400[0, 0] - s_de_400[1, 1] == pytest.approx(500.0, rel=5e-4)
+    eta_kb_hi, _ = kb.shear_material_functions(1.0e14, G_ldpe, LAM_ldpe, kb.kernel_wagner())[:2]
+    eta_ph_hi, _ = ph.steady_shear(1.0e14, G_ldpe, LAM_ldpe)
+    assert eta_kb_hi == pytest.approx(eta_ph_hi, rel=1e-4)
+
+    # C2: phenomena.uniaxial_startup at alpha = 0, alpha = 1 (compression), and tiny rate -> 3 * eta^+(t)
+    assert ph.uniaxial_startup(200.0, 1.0, [100.0], [1000.0], alpha=0.0) == pytest.approx(
+        ph.uniaxial_startup(100.0, 1.0, [100.0], [1000.0], alpha=0.0), rel=1e-8
+    )
+    assert ph.uniaxial_startup(200.0, -1.0, [100.0], [1000.0], alpha=1.0) == pytest.approx(
+        ph.uniaxial_startup(100.0, -1.0, [100.0], [1000.0], alpha=1.0), rel=1e-8
+    )
+    assert ph.uniaxial_startup(1.0, 1.0e-16, G_ldpe, LAM_ldpe) == pytest.approx(
+        ph.uniaxial_startup(1.0, 0.0, G_ldpe, LAM_ldpe), rel=1e-11
+    )
+
+    # C3 & C6: Stiff nonlinear stress relaxation in convected.integrate_stress & exact step_shear_damping == 1 for exp-PTT (xi = 0)
+    tau0_stiff = np.diag([24.0, -0.8, -0.8]) * 1000.0
+    for mdl in (dm.giesekus(0.5), dm.phan_thien_tanner(0.5, xi=0.0, exponential=True)):
+        rel_hist = cv.integrate_stress(mdl, np.zeros((3, 3)), [0.0, 0.5, 1.0], 1000.0, 1.0, tau0=tau0_stiff)
+        assert np.all(np.isfinite(rel_hist))
+        for snap in rel_hist:
+            assert np.min(np.linalg.eigvalsh(np.eye(3) + snap / 1000.0)) > 0.0
+    wm_hist = cv.integrate_stress(dm.white_metzner(5.0), kn.shear(10.0), np.linspace(0.0, 2.0, 11), 1000.0, 1.0)
+    assert np.all(np.isfinite(wm_hist)) and wm_hist[-1, 0, 1] > 0.0
+    assert dm.step_shear_damping(dm.phan_thien_tanner(0.3, xi=0.0, exponential=True), [2.0, 10.0, 18.0]) == pytest.approx(
+        [1.0, 1.0, 1.0], rel=1e-9
+    )
+
+    # C4: Scale-invariant & KKT-exact spectra.nnls
+    assert sp.nnls(np.eye(2), np.array([1.0e-14, 2.0e-14])) == pytest.approx([1.0e-14, 2.0e-14], rel=1e-12)
+    A_kkt = np.array([[2.0, 1.9], [0.0, 0.1]]) * 1.0e12
+    b_kkt = np.array([1.0, 0.2])
+    x_kkt = sp.nnls(A_kkt, b_kkt)
+    assert x_kkt[0] == 0.0 and x_kkt[1] == pytest.approx((1.9 * 1.0 + 0.1 * 0.2) / ((1.9**2 + 0.1**2) * 1.0e12), rel=1e-11)
+
+    # C7, C8, C9: small-step creep_by_stepping & stress_maxwell_modes, wide-spectrum retardation_spectrum, long-time constrained_recoil
+    assert lve.stress_maxwell_modes([0.0, 1.0e-5], [0.0, 1.0e-3], [1.0e6], [1.0e12])[1] == pytest.approx(1000.0, rel=1e-12)
+    assert mf.creep_by_stepping([0.0, 1.0e-14], [1.0, 1.0], [100.0], [1.0e3])[1] == pytest.approx(0.01, rel=1e-10)
+    jg_w, j_w, _, _ = mf.retardation_spectrum([1.0e160, 1.0], [1.0e-160, 1.0])
+    assert jg_w + j_w.sum() == pytest.approx(0.25, rel=1e-12)
+    rec_long = lg.constrained_recoil([1.0e6, 1.0e16, 1.0e20], 0.1, G_ldpe, LAM_ldpe)
+    assert rec_long[1] == pytest.approx(rec_long[0], rel=1e-11) and rec_long[2] == pytest.approx(rec_long[0], rel=1e-11)
+
+
+def test_falsifiability_signed_parity_frame_rotation_scale_and_grid_convergence():
+    # 1. Signed & zero-rate parity across viscometric and viscoelastic models
+    for mdl in (
+        dm.ucm(),
+        dm.giesekus(0.3),
+        dm.phan_thien_tanner(0.2, xi=0.1, exponential=True),
+        dm.larson(0.25),
+        dm.white_metzner(0.4),
+        dm.johnson_segalman(0.2),
+    ):
+        tp = dm.steady_stress(mdl, kn.shear(2.0), 500.0, 0.8)
+        tn = dm.steady_stress(mdl, kn.shear(-2.0), 500.0, 0.8)
+        t0 = dm.steady_stress(mdl, kn.shear(0.0), 500.0, 0.8)
+        assert tn[0, 1] == pytest.approx(-tp[0, 1], rel=1e-11)
+        assert (tn[0, 0] - tn[1, 1]) == pytest.approx(tp[0, 0] - tp[1, 1], rel=1e-11)
+        assert t0 == pytest.approx(np.zeros((3, 3)), abs=1e-12)
+        assert dm.steady_shear(mdl, 0.0, 500.0, 0.8)[0] == pytest.approx(500.0, rel=1e-9)
+
+    # 2. 3D oblique frame-rotation invariance (37 deg about x3 followed by 29 deg about x1)
+    Q = df.rotation(np.deg2rad(29.0), axis=0) @ df.rotation(np.deg2rad(37.0), axis=2)
+    L_base = kn.mixed(0.35, 0.8)
+    L_rot = Q @ L_base @ Q.T
+    for mdl in (dm.ucm(), dm.giesekus(0.3), dm.phan_thien_tanner(0.15, xi=0.05)):
+        tau_b = dm.steady_stress(mdl, L_base, 800.0, 0.5)
+        tau_r = dm.steady_stress(mdl, L_rot, 800.0, 0.5)
+        assert tau_r == pytest.approx(Q @ tau_b @ Q.T, rel=1e-10, abs=1e-8)
+
+    # 3. 10^+-12 unit-scale invariance
+    for scale in (1.0e-12, 1.0e12):
+        assert mf.crossover_frequencies([scale * 100.0], [1.25]) == pytest.approx([0.8], rel=1e-10)
+        tau_sc = dm.steady_stress(dm.giesekus(0.3), kn.shear(1.5), scale * 1000.0, 1.0)
+        tau_ref = dm.steady_stress(dm.giesekus(0.3), kn.shear(1.5), 1000.0, 1.0)
+        assert tau_sc / scale == pytest.approx(tau_ref, rel=1e-11)
+
+    # 4. 3-level grid convergence (N, 2N, 4N) on Lodge memory integral (trapezoidal O(h^2)) and det(F) == 1 conservation
+    errs = []
+    tau_ucm_ref = cv.integrate_stress(dm.ucm(), kn.shear(1.2), np.linspace(0.0, 1.0, 401), 400.0, 0.8)[-1, 0, 1]
+    for n_pts in (26, 51, 101):
+        tg = np.linspace(0.0, 1.0, n_pts)
+        Fg = lg.deformation_history(kn.shear(1.2), tg)
+        assert np.linalg.det(Fg[-1]) == pytest.approx(1.0, abs=1e-12)
+        errs.append(abs(lg.lodge_stress(tg, Fg, [500.0], [0.8])[-1, 0, 1] - tau_ucm_ref))
+    assert np.log2(errs[0] / errs[1]) > 1.9 and np.log2(errs[1] / errs[2]) > 1.9

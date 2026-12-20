@@ -17,9 +17,13 @@ OUT = ROOT / "docs" / "images"
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     written: set[str] = set()
+    seen_chapters: set[str] = set()
 
     for nb_path in sorted((ROOT / "notebooks").glob("*/*.ipynb")):
         chapter = nb_path.stem.split("_")[0]
+        if chapter in seen_chapters:
+            raise RuntimeError(f"Duplicate chapter prefix {chapter!r} in {nb_path.name}")
+        seen_chapters.add(chapter)
         nb = nbformat.read(nb_path, as_version=4)
         imgs: list[bytes] = []
         for cell in nb.cells:
@@ -40,6 +44,8 @@ def main() -> None:
             written.add(fname)
         print(f"{nb_path.name}: exported {needed} gallery figures ({len(imgs)} total in notebook)")
 
+    if not written:
+        raise RuntimeError("No chapter notebooks found under notebooks/*/*.ipynb")
     for stale in sorted(OUT.glob("ch*.png")):
         if stale.name not in written:
             stale.unlink()

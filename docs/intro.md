@@ -13,13 +13,16 @@
 Every constitutive law in rheology connects a stress to a deformation. This book builds the laws from the beginning and computes each of them with `rheoconst`, a compact NumPy package, so that every formula meets an independent check.
 
 ```{note}
-**Relationship to Macosko (1994).** This project is based primarily on Professor Christopher W. Macosko's classic textbook *Rheology: Principles, Measurements, and Applications* (Wiley-VCH, New York, 1994; ISBN 978-0-471-18575-8; [author's page](https://macosko.cems.umn.edu/macosko-textbooks), [publisher's page](https://www.wiley.com/en-us/shop/polymer-science-technology-general/rheology-principles-measurements-and-applications-p-9780471185758)), here its Chapters 1 to 4. It is an independent computational companion, not affiliated with or endorsed by the author or the publisher, and no text, figure or table of the textbook is reproduced.
+**Relationship to Macosko (1994).** This project is based primarily on Professor Christopher W. Macosko's classic textbook *Rheology: Principles, Measurements, and Applications* (Wiley-VCH, New York, 1994; ISBN 978-0-471-18575-8; [author's page](https://macosko.cems.umn.edu/macosko-textbooks), [publisher's page](https://www.wiley.com/en-us/shop/polymer-science-technology-general/rheology-principles-measurements-and-applications-p-9780471185758)), here its Chapters 1 to 4 (see [Independent checks](errata_check.md)). It is an independent computational companion, not affiliated with or endorsed by the author or the publisher, and no text, figure or table of the textbook is reproduced.
 ```
 
 ## Where to start
 
-- **From the beginning:** [Chapter 1 (the stress tensor)](../notebooks/part1_elastic_solid/01_stress_tensor.ipynb).
-- **Reference pages:** [Notation](notation.md) · [Independent checks](errata_check.md) · [References](references.md).
+- **Part I — Elastic solid & continuum foundations:** start with [Chapter 1 (the stress tensor)](../notebooks/part1_elastic_solid/01_stress_tensor.ipynb) through [Chapter 4 (torsion & inflation)](../notebooks/part1_elastic_solid/04_equations_of_motion.ipynb).
+- **Part II — Viscous, shear-thinning, viscoplastic & non-isothermal liquids:** jump to [Chapter 5 (Newtonian kinematics)](../notebooks/part2_viscous_liquid/05_newtonian.ipynb), [Chapter 6 (generalised Newtonian channels)](../notebooks/part2_viscous_liquid/06_generalized_newtonian.ipynb), [Chapter 7 (yield stress)](../notebooks/part2_viscous_liquid/07_plastic.ipynb) or [Chapter 8 (viscous heating)](../notebooks/part2_viscous_liquid/08_energy_balance.ipynb).
+- **Part III — Linear viscoelasticity & inverse spectra:** start at [Chapter 9 (Boltzmann superposition)](../notebooks/part3_linear_viscoelasticity/09_linear_viscoelastic.ipynb), [Chapter 10 (oscillation, creep & Kramers–Kronig)](../notebooks/part3_linear_viscoelasticity/10_material_functions.ipynb) and [Chapter 11 (Prony spectrum fitting)](../notebooks/part3_linear_viscoelasticity/11_spectrum_fitting.ipynb).
+- **Part IV — Nonlinear viscoelasticity (integral & differential):** explore [Chapter 12 (overshoot & damping)](../notebooks/part4_nonlinear_viscoelasticity/12_nonlinear_phenomena.ipynb) through [Chapter 16 (Giesekus, PTT, Larson, White–Metzner & Johnson–Segalman)](../notebooks/part4_nonlinear_viscoelasticity/16_differential_models.ipynb).
+- **Worked solutions & appendices:** [Worked Solutions 01–16](../solutions/part1_elastic_solid/01_solutions.ipynb) · [Notation](notation.md) · [Independent checks](errata_check.md) · [References](references.md).
 - **Run interactively:** launch any chapter or worked-solution notebook in Google Colab through its top-of-page badge, or browse the source repository on [GitHub](https://github.com/ktwyw/rheology-constitutive-laws).
 
 ## Physics in motion
@@ -86,6 +89,6 @@ Every constitutive law in rheology connects a stress to a deformation. This book
 
 ## Author and license
 
-**Yanwei Wang** · Department of Chemical and Materials Engineering, School of Engineering, Nazarbayev University, Astana, Kazakhstan · [yanwei.wang@nu.edu.kz](mailto:yanwei.wang@nu.edu.kz) · [NU Research Portal](https://research.nu.edu.kz/en/persons/yanwei-wang/) · ORCID [0000-0002-8488-9833](https://orcid.org/0000-0002-8488-9833) · GitHub [@ktwyw](https://github.com/ktwyw)
+**Yanwei Wang** · Department of Chemical and Materials Engineering, School of Engineering, Nazarbayev University, Astana, Kazakhstan · [wangyanwei@gmail.com](mailto:wangyanwei@gmail.com) · [NU Research Portal](https://research.nu.edu.kz/en/persons/yanwei-wang/) · ORCID [0000-0002-8488-9833](https://orcid.org/0000-0002-8488-9833) · GitHub [@ktwyw](https://github.com/ktwyw)
 
-Source repository: [github.com/ktwyw/rheology-constitutive-laws](https://github.com/ktwyw/rheology-constitutive-laws). Code is licensed under the [MIT License](https://github.com/ktwyw/rheology-constitutive-laws/blob/main/LICENSE); text, figures and notebook outputs under [CC BY 4.0](https://github.com/ktwyw/rheology-constitutive-laws/blob/main/DATA_LICENSE.md).
+Source repository: [github.com/ktwyw/rheology-constitutive-laws](https://github.com/ktwyw/rheology-constitutive-laws). Code is licensed under the [MIT License](https://github.com/ktwyw/rheology-constitutive-laws/blob/main/LICENSE); text, figures, animations and notebook outputs under [CC BY 4.0](https://github.com/ktwyw/rheology-constitutive-laws/blob/main/DATA_LICENSE.md).

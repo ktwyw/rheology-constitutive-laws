@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rheoconst"
-version = "1.1.0"
+version = "1.2.0"
 description = "Rheology constitutive laws by computing: executed notebooks on stress, deformation and the classical models of rheology"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE", "DATA_LICENSE.md"]
-authors = [{ name = "Yanwei Wang", email = "yanwei.wang@nu.edu.kz" }]
+authors = [{ name = "Yanwei Wang", email = "wangyanwei@gmail.com" }]
 keywords = [
     "rheology",
     "constitutive-equations",

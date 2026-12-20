@@ -211,7 +211,29 @@ def test_mathjax_gfm_and_markdown_hygiene():
         nb = nbformat.read(path, as_version=4)
         for i, cell in enumerate(nb.cells):
             if cell.cell_type == "markdown":
-                check_source(f"{path.name}[{i}]", cell.source)
+                label = f"{path.name}[{i}]"
+                check_source(label, cell.source)
+                cell_no_code = re.sub(r"```.*?```", "", cell.source, flags=re.S)
+                cell_no_code = re.sub(r"`+[^`\n]+`+", "", cell_no_code)
+                cell_no_code = re.sub(r"\$\$.*?\$\$", "", cell_no_code, flags=re.S)
+                for m in re.finditer(r"(?<!\\)\$(?!\$)([^$\n]+?)(?<!\\)\$", cell_no_code):
+                    expr = m.group(0)
+                    inner = m.group(1)
+                    assert not inner[0].isspace() and not inner[-1].isspace(), (
+                        f"{label}: leading/trailing space inside inline math breaks GFM: {expr!r}"
+                    )
+                    assert "%" not in inner, (
+                        f"{label}: '%' inside inline math breaks GFM/KaTeX: {expr!r}"
+                    )
+                    assert "'_" not in inner and ")_" not in inner, (
+                        f"{label}: punctuation before '_' inside inline math breaks GFM: {expr!r}"
+                    )
+                for line in cell_no_code.splitlines():
+                    if line.lstrip().startswith("|"):
+                        for m in re.finditer(r"(?<!\\)\$(?!\$)([^$\n]+?)(?<!\\)\$", line):
+                            assert "|" not in m.group(0), (
+                                f"{label}: unescaped pipe inside inline math on table row: {m.group(0)!r}"
+                            )
 
 
 def test_visuals_links_myst_toc_and_metadata_consistency():
@@ -343,4 +365,4 @@ def test_visuals_links_myst_toc_and_metadata_consistency():
         text = (ROOT / meta_rel).read_text(encoding="utf-8")
         assert "School of Engineering, Nazarbayev University" in text, f"{meta_rel}: missing NU School of Engineering"
         assert "School of Engineering and Digital Sciences" not in text, f"{meta_rel}: outdated school name"
-        assert "yanwei.wang@nu.edu.kz" in text, f"{meta_rel}: missing NU email"
+        assert "wangyanwei@gmail.com" in text, f"{meta_rel}: missing author email"

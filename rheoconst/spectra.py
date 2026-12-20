@@ -8,8 +8,11 @@ Only NumPy is used.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
+from ._validation import as_int_param, as_real_array, as_real_float
 from .lve import _maxwell_kernels
 from .matfunc import dynamic_moduli
 
@@ -33,23 +36,33 @@ __all__ = [
 
 def kernel_matrix(omega, lam) -> np.ndarray:
     """Matrix ``K`` of shape ``(2M, N)`` with ``[G'; G''] = K @ G_modes`` for the relaxation times ``lam``."""
-    x = np.asarray(omega, float)[:, None] * np.asarray(lam, float)[None, :]
-    k1, k2 = _maxwell_kernels(x)
+    w = as_real_array(omega, "omega", positive=True, ndim=1, min_size=1)
+    la = as_real_array(lam, "lam", positive=True, ndim=1, min_size=1)
+    k1, k2 = _maxwell_kernels(w[:, None] * la[None, :])
     return np.vstack([k1, k2])
 
 
 def relative_system(omega, Gp, Gpp, lam) -> tuple[np.ndarray, np.ndarray]:
     """Row-scaled system ``A g = 1`` whose residual is the relative deviation of each datum: ``A = K / data``."""
-    data = np.concatenate([np.asarray(Gp, float), np.asarray(Gpp, float)])
-    if np.any(data <= 0):
-        raise ValueError("moduli must be positive")
-    return kernel_matrix(omega, lam) / data[:, None], np.ones(data.size)
+    w = as_real_array(omega, "omega", positive=True, ndim=1, min_size=1)
+    la = as_real_array(lam, "lam", positive=True, ndim=1, min_size=1)
+    gp = as_real_array(Gp, "Gp", positive=True, shape=w.shape)
+    gpp = as_real_array(Gpp, "Gpp", positive=True, shape=w.shape)
+    data = np.concatenate([gp, gpp])
+    return kernel_matrix(w, la) / data[:, None], np.ones(data.size)
 
 
 def condition_number(omega, Gp, Gpp, lam) -> float:
     """2-norm condition number of the row-scaled system after scaling each column to unit length."""
     A, _ = relative_system(omega, Gp, Gpp, lam)
-    s = np.linalg.svd(A / np.linalg.norm(A, axis=0), compute_uv=False)
+    if A.shape[1] > A.shape[0]:
+        return math.inf
+    col_norm = np.linalg.norm(A, axis=0)
+    if np.any(col_norm == 0.0):
+        return math.inf
+    s = np.linalg.svd(A / col_norm, compute_uv=False)
+    if s[-1] == 0.0:
+        return math.inf
     return float(s[0] / s[-1])
 
 
@@ -57,70 +70,110 @@ def fit_linear(omega, Gp, Gpp, lam) -> np.ndarray:
     """Mode moduli by unconstrained least squares on the relative deviations (may be negative)."""
     A, b = relative_system(omega, Gp, Gpp, lam)
     scale = np.linalg.norm(A, axis=0)
-    g, *_ = np.linalg.lstsq(A / scale, b, rcond=None)
-    return g / scale
+    safe_scale = np.where(scale > 0.0, scale, 1.0)
+    g, *_ = np.linalg.lstsq(A / safe_scale, b, rcond=None)
+    return np.where(scale > 0.0, g / safe_scale, 0.0) + 0.0
 
 
 def nnls(A, b, tol: float = 1e-12, max_iter: int | None = None) -> np.ndarray:
-    """Non-negative least squares ``min |A x - b|`` subject to ``x >= 0`` by the active-set method of Lawson and Hanson."""
-    A = np.asarray(A, float)
-    b = np.asarray(b, float)
-    n = A.shape[1]
-    max_iter = max_iter or 30 * n
-    passive = np.zeros(n, bool)
-    x = np.zeros(n)
-    w = A.T @ (b - A @ x)
+    """Non-negative least squares ``min |A x - b|`` subject to ``x >= 0`` (scale-invariant Lawson-Hanson)."""
+    A_arr = as_real_array(A, "A", ndim=2, min_size=1)
+    b_arr = as_real_array(b, "b", ndim=1, shape=(A_arr.shape[0],))
+    tol = as_real_float(tol, "tol", positive=True)
+    n = A_arr.shape[1]
+    max_iter = 30 * n if max_iter is None else as_int_param(max_iter, "max_iter", min_value=1)
+
+    b_max = float(np.max(np.abs(b_arr)))
+    if b_max == 0.0:
+        return np.zeros(n, dtype=float)
+    b_scaled = b_arr / b_max
+    b_unit_norm = float(np.linalg.norm(b_scaled))
+    if b_unit_norm == 0.0:
+        return np.zeros(n, dtype=float)
+    b_hat = b_scaled / b_unit_norm
+
+    col_max = np.max(np.abs(A_arr), axis=0)
+    zero_col = col_max == 0.0
+    safe_col_max = np.where(zero_col, 1.0, col_max)
+    A_scaled = A_arr / safe_col_max
+    col_unit_norm = np.linalg.norm(A_scaled, axis=0)
+    zero_col = zero_col | (col_unit_norm == 0.0)
+    safe_unit_norm = np.where(zero_col, 1.0, col_unit_norm)
+    A_hat = np.where(zero_col, 0.0, A_scaled / safe_unit_norm)
+
+    grad_scale = np.maximum(np.abs(A_hat).T @ np.abs(b_hat), 1.0e-300)
+    passive = np.zeros(n, dtype=bool)
+    blocked = zero_col.copy()
+    x_hat = np.zeros(n, dtype=float)
+    w = A_hat.T @ (b_hat - A_hat @ x_hat)
     it = 0
-    blocked = np.zeros(n, bool)
-    while (~passive & ~blocked).any() and w[~passive & ~blocked].max() > tol * max(1.0, np.abs(A.T @ b).max()):
-        j = int(np.argmax(np.where(~passive & ~blocked, w, -np.inf)))
+    s = np.zeros(n, dtype=float)
+
+    while True:
+        eligible = (~passive) & (~blocked) & (w > tol * grad_scale)
+        if not np.any(eligible):
+            break
+        prev_passive = passive.copy()
+        j = int(np.argmax(np.where(eligible, w / grad_scale, -np.inf)))
         passive[j] = True
-        dropped_new = False
-        while True:
+        while passive.any():
             it += 1
-            s = np.zeros(n)
-            s[passive] = np.linalg.lstsq(A[:, passive], b, rcond=None)[0]
-            if s[passive].min() > 0 or it > max_iter:
+            s[:] = 0.0
+            s[passive] = np.linalg.lstsq(A_hat[:, passive], b_hat, rcond=None)[0]
+            if s[passive].min() > 0.0:
+                x_hat = s.copy()
+                if not np.array_equal(passive, prev_passive):
+                    blocked = zero_col.copy()
                 break
-            bad = passive & (s <= 0)
-            zero_step = bad & (x <= tol)
+            if it > max_iter:
+                break
+            bad = passive & (s <= 0.0)
+            zero_step = bad & (x_hat == 0.0)
             if np.any(zero_step):
-                # Column truncated by lstsq rank threshold at x == 0: drop and block to prevent 0/0 or cycling
+                x_hat[zero_step] = 0.0
                 passive[zero_step] = False
                 blocked[zero_step] = True
-                dropped_new = True
-                break
-            alpha = np.min(x[bad] / (x[bad] - s[bad]))
-            x = x + alpha * (s - x)
-            passive &= x > tol
-        if not dropped_new and passive.any() and s[passive].min() > 0:
-            x = s
-            blocked[:] = False
-        w = A.T @ (b - A @ x)
+                continue
+            bad_idx = np.flatnonzero(bad)
+            ratios = x_hat[bad_idx] / (x_hat[bad_idx] - s[bad_idx])
+            min_pos = int(np.argmin(ratios))
+            alpha = float(ratios[min_pos])
+            x_prev = x_hat.copy()
+            x_hat = x_hat + alpha * (s - x_hat)
+            x_hat[bad_idx[min_pos]] = 0.0
+            drop = passive & ((x_hat <= 0.0) | (bad & (x_hat <= tol * x_prev)))
+            x_hat[drop] = 0.0
+            passive[drop] = False
+        if not passive.any():
+            x_hat[:] = 0.0
+            if not np.array_equal(passive, prev_passive):
+                blocked = zero_col.copy()
+        w = A_hat.T @ (b_hat - A_hat @ x_hat)
         if it > max_iter:
             break
-    return np.maximum(x, 0.0)
+
+    x_hat = np.maximum(x_hat, 0.0)
+    out = np.where(zero_col, 0.0, x_hat * (b_max / safe_col_max) * (b_unit_norm / safe_unit_norm))
+    return out + 0.0
 
 
 def fit_nonnegative(omega, Gp, Gpp, lam) -> np.ndarray:
     """Mode moduli by non-negative least squares on the relative deviations."""
     A, b = relative_system(omega, Gp, Gpp, lam)
-    scale = np.linalg.norm(A, axis=0)
-    return nnls(A / scale, b) / scale
+    return nnls(A, b)
 
 
 def second_difference(n: int) -> np.ndarray:
     """Second-difference operator of shape ``(n - 2, n)``."""
-    if n < 3:
-        raise ValueError("second_difference requires at least 3 modes")
+    n = as_int_param(n, "n", min_value=3)
     L = np.zeros((n - 2, n))
     for i in range(n - 2):
-        L[i, i:i + 3] = (1.0, -2.0, 1.0)
+        L[i, i : i + 3] = (1.0, -2.0, 1.0)
     return L
 
 
 def _scales(omega, Gp, Gpp, lam):
-    """Reference modulus for each mode: the measured ``|G*|`` interpolated at ``omega = 1/lam`` (clamped to the window)."""
+    """Reference modulus for each mode: measured ``|G*|`` interpolated at ``omega = 1/lam`` (clamped to window)."""
     log_w = np.log(np.asarray(omega, float))
     mag = np.hypot(np.asarray(Gp, float), np.asarray(Gpp, float))
     order = np.argsort(log_w)
@@ -133,60 +186,104 @@ def fit_regularised(omega, Gp, Gpp, lam, alpha: float, nonnegative: bool = True)
     The mode moduli are divided by reference moduli ``s`` (the measured ``|G*|`` at ``omega = 1/lam``) so that the
     penalty acts on relative variations between neighbouring modes.  Returns ``(g, residual_norm, penalty_norm)``.
     """
-    if not np.isfinite(alpha) or alpha < 0.0:
-        raise ValueError("regularisation parameter alpha must be finite and non-negative")
-    lam = np.asarray(lam, float)
-    A, b = relative_system(omega, Gp, Gpp, lam)
-    s = _scales(np.asarray(omega, float), Gp, Gpp, lam)
+    alpha = as_real_float(alpha, "alpha", non_negative=True)
+    la = as_real_array(lam, "lam", positive=True, ndim=1, min_size=3)
+    A, b = relative_system(omega, Gp, Gpp, la)
+    w = as_real_array(omega, "omega", positive=True, ndim=1, min_size=1)
+    s = _scales(w, Gp, Gpp, la)
     As = A * s
-    L = second_difference(lam.size)
-    big = np.vstack([As, np.sqrt(alpha) * L])
+    L = second_difference(la.size)
+    big = np.vstack([As, math.sqrt(alpha) * L])
     rhs = np.concatenate([b, np.zeros(L.shape[0])])
     x = nnls(big, rhs) if nonnegative else np.linalg.lstsq(big, rhs, rcond=None)[0]
-    return x * s, float(np.linalg.norm(As @ x - b)), float(np.linalg.norm(L @ x))
+    return x * s + 0.0, float(np.linalg.norm(As @ x - b)), float(np.linalg.norm(L @ x))
 
 
 def l_curve(omega, Gp, Gpp, lam, alphas, nonnegative: bool = True) -> tuple[np.ndarray, np.ndarray]:
     """Residual and penalty norms of the regularised fit for each ``alpha`` (the L-curve)."""
-    res = [fit_regularised(omega, Gp, Gpp, lam, a, nonnegative)[1:] for a in alphas]
+    alpha_arr = as_real_array(alphas, "alphas", non_negative=True, ndim=1, min_size=1)
+    res = [fit_regularised(omega, Gp, Gpp, lam, float(a), nonnegative)[1:] for a in alpha_arr]
     return np.array([r[0] for r in res]), np.array([r[1] for r in res])
 
 
 def l_curve_corner(residual, penalty) -> int:
-    """Index of the corner of an L-curve: the point of largest convex curvature of ``log(penalty)`` against ``log(residual)``."""
-    res_arr = np.maximum(np.asarray(residual, float), 1e-300)
-    pen_arr = np.maximum(np.asarray(penalty, float), 1e-300)
-    if res_arr.size < 3 or res_arr.shape != pen_arr.shape:
-        raise ValueError("residual and penalty must have equal length >= 3")
-    x, y = np.log(res_arr), np.log(pen_arr)
-    dx, dy = np.gradient(x), np.gradient(y)
-    ddx, ddy = np.gradient(dx), np.gradient(dy)
+    """Index of the L-curve corner: largest convex Menger curvature of ``log(penalty)`` vs ``log(residual)``."""
+    res_arr = as_real_array(residual, "residual", non_negative=True, ndim=1, min_size=3)
+    pen_arr = as_real_array(penalty, "penalty", non_negative=True, shape=res_arr.shape)
+    valid_idx = np.flatnonzero((res_arr > 0.0) & (pen_arr > 0.0))
+    if valid_idx.size < 3:
+        if valid_idx.size == 0:
+            return 1
+        return int(np.clip(valid_idx[valid_idx.size // 2], 1, res_arr.size - 2))
+
+    x_all = np.log(res_arr[valid_idx])
+    y_all = np.log(pen_arr[valid_idx])
+    diag = float(np.hypot(x_all.max() - x_all.min(), y_all.max() - y_all.min()))
+    if diag == 0.0:
+        return int(np.clip(valid_idx[valid_idx.size // 2], 1, res_arr.size - 2))
+
+    min_step = 1e-3 * diag
+    keep = [0]
+    for k in range(1, valid_idx.size):
+        if math.hypot(float(x_all[k] - x_all[keep[-1]]), float(y_all[k] - y_all[keep[-1]])) >= min_step:
+            keep.append(k)
+    last = valid_idx.size - 1
+    if keep[-1] != last:
+        dist_last = math.hypot(float(x_all[last] - x_all[keep[-1]]), float(y_all[last] - y_all[keep[-1]]))
+        if len(keep) >= 2 and dist_last < 0.5 * min_step:
+            keep[-1] = last
+        else:
+            keep.append(last)
+
+    if len(keep) < 3:
+        keep = list(range(valid_idx.size))
+
+    x = x_all[keep]
+    y = y_all[keep]
+    dx1, dy1 = x[1:-1] - x[:-2], y[1:-1] - y[:-2]
+    dx2, dy2 = x[2:] - x[1:-1], y[2:] - y[1:-1]
+    dx12, dy12 = x[2:] - x[:-2], y[2:] - y[:-2]
+    d1 = np.hypot(dx1, dy1)
+    d2 = np.hypot(dx2, dy2)
+    d12 = np.hypot(dx12, dy12)
     orient = 1.0 if x[-1] >= x[0] else -1.0
-    denom = np.maximum(dx**2 + dy**2, 1e-30) ** 1.5
-    curvature = orient * (dx * ddy - dy * ddx) / denom
-    interior = curvature[1:-1]
-    if np.any(interior > 0.0):
-        return int(np.argmax(interior) + 1)
-    return int(np.argmax(np.abs(interior)) + 1)
+    denom = np.maximum(d1 * d2 * d12, 1e-300)
+    curvature = 2.0 * orient * (dx1 * dy2 - dy1 * dx2) / denom
+
+    if np.any(curvature > 0.0):
+        best_sub = int(np.argmax(curvature)) + 1
+    else:
+        best_sub = int(np.argmax(np.abs(curvature))) + 1
+    orig = int(valid_idx[keep[best_sub]])
+    return int(np.clip(orig, 1, res_arr.size - 2))
 
 
 def relative_rms(omega, Gp, Gpp, G, lam) -> float:
     """Root-mean-square relative deviation of the moduli of the modes ``(G, lam)`` from the data."""
-    model = kernel_matrix(omega, lam) @ np.asarray(G, float)      # also valid for negative moduli of a plain fit
-    r = model / np.concatenate([np.asarray(Gp, float), np.asarray(Gpp, float)]) - 1.0
+    w = as_real_array(omega, "omega", positive=True, ndim=1, min_size=1)
+    la = as_real_array(lam, "lam", positive=True, ndim=1, min_size=1)
+    gp = as_real_array(Gp, "Gp", positive=True, shape=w.shape)
+    gpp = as_real_array(Gpp, "Gpp", positive=True, shape=w.shape)
+    g_arr = as_real_array(G, "G", shape=la.shape)
+    model = kernel_matrix(w, la) @ g_arr  # also valid for negative moduli of a plain fit
+    r = model / np.concatenate([gp, gpp]) - 1.0
     return float(np.sqrt(np.mean(r**2)))
 
 
 def modulus_residuals(p, omega, Gp, Gpp) -> tuple[np.ndarray, np.ndarray]:
     """Relative deviations of ``G'`` and ``G''`` and their Jacobian for the parameters ``p = [ln G_k, ln lam_k]``."""
-    p = np.asarray(p, float)
-    omega = np.asarray(omega, float)
-    data = np.concatenate([np.asarray(Gp, float), np.asarray(Gpp, float)])
-    n = p.size // 2
-    G, lam = np.exp(p[:n]), np.exp(p[n:])
-    k1, k2 = _maxwell_kernels(omega[:, None] * lam[None, :])
+    p_arr = as_real_array(p, "p", ndim=1, min_size=2)
+    if p_arr.size % 2 != 0:
+        raise ValueError("p must have even length [ln G_k, ln lam_k]")
+    w = as_real_array(omega, "omega", positive=True, ndim=1, min_size=1)
+    gp = as_real_array(Gp, "Gp", positive=True, shape=w.shape)
+    gpp = as_real_array(Gpp, "Gpp", positive=True, shape=w.shape)
+    data = np.concatenate([gp, gpp])
+    n = p_arr.size // 2
+    G, lam = np.exp(p_arr[:n]), np.exp(p_arr[n:])
+    k1, k2 = _maxwell_kernels(w[:, None] * lam[None, :])
     r = np.concatenate([k1 @ G, k2 @ G]) / data - 1.0
-    dk1, dk2 = 2.0 * k1 * (1.0 - k1), k2 * (1.0 - 2.0 * k1)          # derivatives with respect to ln(lam)
+    dk1, dk2 = 2.0 * k1 * (1.0 - k1), k2 * (1.0 - 2.0 * k1)  # derivatives with respect to ln(lam)
     J = np.hstack([np.vstack([k1 * G, k2 * G]), np.vstack([dk1 * G, dk2 * G])]) / data[:, None]
     return r, J
 
@@ -197,21 +294,39 @@ def fit_nonlinear(omega, Gp, Gpp, G_init, lam_init, iterations: int = 300, tol: 
     The residuals are the relative deviations of ``G'`` and ``G''`` (see :func:`modulus_residuals`).  Returns
     ``(G, lam, rms, n_iter)`` with the modes sorted by relaxation time.
     """
-    g0, l0 = np.asarray(G_init, float), np.asarray(lam_init, float)
-    if g0.shape != l0.shape or g0.size == 0 or np.any(g0 <= 0.0) or np.any(l0 <= 0.0):
-        raise ValueError("G_init and lam_init must be non-empty positive arrays of equal shape")
+    w = as_real_array(omega, "omega", positive=True, ndim=1, min_size=1)
+    gp = as_real_array(Gp, "Gp", positive=True, shape=w.shape)
+    gpp = as_real_array(Gpp, "Gpp", positive=True, shape=w.shape)
+    g0 = as_real_array(G_init, "G_init", positive=True, ndim=1, min_size=1)
+    l0 = as_real_array(lam_init, "lam_init", positive=True, shape=g0.shape)
+    iterations = as_int_param(iterations, "iterations", min_value=1)
+    tol = as_real_float(tol, "tol", positive=True)
+
     p = np.concatenate([np.log(g0), np.log(l0)])
     n = p.size // 2
-    r, J = modulus_residuals(p, omega, Gp, Gpp)
-    cost, mu, n_iter = r @ r, 1e-3, 0
+    r, J = modulus_residuals(p, w, gp, gpp)
+    cost, mu, n_iter = float(r @ r), 1e-3, 0
     while n_iter < iterations:
         n_iter += 1
         H, g = J.T @ J, J.T @ r
-        step = np.linalg.solve(H + mu * np.diag(np.diag(H) + 1e-12), -g)
-        r_new, J_new = modulus_residuals(p + step, omega, Gp, Gpp)
-        if r_new @ r_new < cost:
-            converged = cost - r_new @ r_new < tol * cost and np.abs(step).max() < 1e-7
-            p, r, J, cost, mu = p + step, r_new, J_new, r_new @ r_new, mu / 3.0
+        try:
+            step = np.linalg.solve(H + mu * np.diag(np.diag(H) + 1e-12), -g)
+        except np.linalg.LinAlgError:
+            mu *= 4.0
+            if mu > 1e12:
+                break
+            continue
+        p_try = p + step
+        if not np.all(np.isfinite(p_try)) or np.any(np.abs(p_try) > 700.0):
+            mu *= 4.0
+            if mu > 1e12:
+                break
+            continue
+        r_new, J_new = modulus_residuals(p_try, w, gp, gpp)
+        cost_new = float(r_new @ r_new)
+        if cost_new < cost:
+            converged = cost - cost_new < tol * cost and float(np.abs(step).max()) < 1e-7
+            p, r, J, cost, mu = p_try, r_new, J_new, cost_new, max(mu / 3.0, 1e-15)
             if converged:
                 break
         else:
@@ -224,5 +339,6 @@ def fit_nonlinear(omega, Gp, Gpp, G_init, lam_init, iterations: int = 300, tol: 
 
 def synthetic_moduli(omega, G, lam, noise: float, rng: np.random.Generator):
     """Synthetic data: moduli of the modes ``(G, lam)`` multiplied by ``1 + noise * N(0, 1)`` independently."""
+    noise = as_real_float(noise, "noise", non_negative=True)
     g1, g2 = dynamic_moduli(omega, G, lam)
     return g1 * (1.0 + noise * rng.standard_normal(g1.shape)), g2 * (1.0 + noise * rng.standard_normal(g2.shape))

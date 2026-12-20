@@ -36,6 +36,7 @@ from rheoconst import differential as dm  # noqa: E402
 from rheoconst import kinematics as kn  # noqa: E402
 from rheoconst import lodge as lg  # noqa: E402
 from rheoconst import lve  # noqa: E402
+from rheoconst import stress as st  # noqa: E402
 from rheoconst.plotting import COLORS, panel_label, use_style  # noqa: E402
 
 OUT = ROOT / "docs" / "images"
@@ -110,9 +111,10 @@ def stress_ellipsoid() -> None:
     for th in angles:
         n = np.array([np.cos(th), np.sin(th), 0.0])
         tang = np.array([-np.sin(th), np.cos(th), 0.0])
-        t = sigma @ n
+        t = st.traction(sigma, n)
         normal = float(t @ n)
         shear = float(t @ tang)
+        shear_disp = 0.0 if abs(shear) < 0.5e-2 else shear
 
         fig = plt.figure(figsize=SIZE, dpi=DPI, facecolor="white")
         gs = GridSpec(1, 2, figure=fig, left=0.075, right=0.985, bottom=0.155, top=0.885, wspace=0.22)
@@ -120,7 +122,7 @@ def stress_ellipsoid() -> None:
         ax1 = fig.add_subplot(gs[0, 1])
 
         # (a) Lamé stress ellipse, shaded cut-body half-plane, cut plane, unit normal n, and traction t
-        ax0.fill_between(
+        ax0.fill(
             s1 * np.cos(full),
             s2 * np.sin(full),
             color=COLORS["ice"],
@@ -205,7 +207,7 @@ def stress_ellipsoid() -> None:
         ax1.text(
             0.97,
             0.06,
-            rf"$\sigma_{{nn}} = {normal:.2f}$, $\sigma_{{nt}} = {shear:+.2f}$ kPa",
+            rf"$\sigma_{{nn}} = {normal:.2f}$, $\sigma_{{nt}} = {shear_disp:+.2f}$ kPa",
             transform=ax1.transAxes,
             ha="right",
             va="bottom",
@@ -230,7 +232,7 @@ def startup_overshoot() -> None:
     psi_lve = 1.0 - (1.0 + t) * np.exp(-t)
     pill_box = dict(boxstyle="round,pad=0.28", facecolor=COLORS["peach"], edgecolor=COLORS["apricot"], alpha=0.94, lw=0.8)
 
-    indices = np.unique(np.round(np.logspace(np.log10(8), np.log10(1600), 54)).astype(int))
+    indices = np.unique(np.r_[0, np.round(np.logspace(np.log10(8), np.log10(1600), 53)).astype(int)])
     frames = []
     for i in indices:
         fig = plt.figure(figsize=SIZE, dpi=DPI, facecolor="white")
@@ -253,8 +255,8 @@ def startup_overshoot() -> None:
             axs,
             (r"shear growth $\eta^{+}(t)/\eta_0$", r"normal growth $\Psi_1^{+}(t)/(2\eta_0\lambda)$"),
         ):
-            ax.set_xlim(0.0, 8.0)
-            ax.set_ylim(0.0, 1.45)
+            ax.set_xlim(-0.18, 8.25)
+            ax.set_ylim(-0.04, 1.45)
             ax.set_xlabel(r"dimensionless time $t/\lambda$")
             ax.set_ylabel(lab)
 
@@ -291,7 +293,8 @@ def lodge_memory() -> None:
     pill_box = dict(boxstyle="round,pad=0.28", facecolor=COLORS["ice"], edgecolor=COLORS["sky"], alpha=0.93, lw=0.8)
 
     frames = []
-    for i in range(0, t.size, 4):
+    frame_indices = sorted(set(range(0, t.size, 4)) | {t.size - 1})
+    for i in frame_indices:
         strain = float(rate * t[i])
         lam_ax = float(np.exp(strain))
         lam_rad = float(np.exp(-0.5 * strain))
@@ -331,7 +334,7 @@ def lodge_memory() -> None:
         ax0.set_aspect("equal")
         ax0.set_xlabel(r"axial coordinate $x_1 / L_0$")
         ax0.set_ylabel(r"radial $x_2 / L_0$")
-        ax0.set_title(r"Isochoric material element ($\det\mathbf{F} = 1$)")
+        ax0.set_title(r"Isochoric element (kinematic schematic, $\det\mathbf{F} = 1$)")
         panel_label(ax0, "(a)", x=0.03, y=0.95)
         ax0.text(
             0.97,
@@ -350,7 +353,7 @@ def lodge_memory() -> None:
         ax1.loglog(t[: i + 1], eta_e[: i + 1], color=COLORS["crimson"], lw=2.0, label="5-mode Lodge liquid")
         ax1.loglog([t[i]], [linear[i]], "o", mfc="white", mec="0.45", mew=1.3, ms=5.0, zorder=4)
         ax1.loglog([t[i]], [eta_e[i]], "o", color=COLORS["crimson"], ms=6.2, zorder=5)
-        ax1.set_xlim(0.02, 5.0)
+        ax1.set_xlim(0.0175, 5.75)
         ax1.set_ylim(1.0e3, 1.5e6)
         ax1.set_xlabel(r"time $t$ (s)")
         ax1.set_ylabel(r"extensional growth $\eta_E^{+}(t)$ (Pa s)")
@@ -375,6 +378,7 @@ def lodge_memory() -> None:
 
 def main() -> None:
     """Write the three README/intro animations."""
+    OUT.mkdir(parents=True, exist_ok=True)
     stress_ellipsoid()
     startup_overshoot()
     lodge_memory()
