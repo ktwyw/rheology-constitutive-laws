@@ -149,8 +149,9 @@ def newtonian_stress(L, eta: float, p: float = 0.0) -> np.ndarray:
 def dissipation(L, eta: float) -> float:
     """Rate of viscous dissipation per volume, ``tau : D = 2 eta D : D``."""
     eta_val = as_real_float(eta, "eta", non_negative=True)
-    D = rate_of_deformation(L)
-    return float(2.0 * eta_val * np.sum(D * D)) + 0.0
+    sr = shear_rate(L)
+    with np.errstate(over="ignore"):
+        return float(eta_val * sr * sr) + 0.0
 
 
 def flow_type(L) -> float:

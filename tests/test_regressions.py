@@ -35,16 +35,15 @@ from rheoconst import thermal as th
 
 
 def test_package_lazy_submodules_pure_numpy_isolation_and_exports():
-    assert rheoconst.__version__ == "1.2.0"
+    assert rheoconst.__version__ == "1.2.1"
     proc = subprocess.run(
         [
             sys.executable,
             "-c",
             (
-                "import sys, rheoconst; "
-                "assert 'scipy' not in sys.modules, 'scipy loaded eagerly'; "
-                "assert 'matplotlib' not in sys.modules, 'matplotlib loaded eagerly'; "
-                "assert rheoconst.__version__ == '1.2.0'"
+                "import sys; sys.modules['scipy'] = None; sys.modules['matplotlib'] = None; "
+                "import rheoconst; "
+                "assert rheoconst.__version__ == '1.2.1'"
             ),
         ],
         capture_output=True,
@@ -476,3 +475,39 @@ def test_falsifiability_signed_parity_frame_rotation_scale_and_grid_convergence(
         assert np.linalg.det(Fg[-1]) == pytest.approx(1.0, abs=1e-12)
         errs.append(abs(lg.lodge_stress(tg, Fg, [500.0], [0.8])[-1, 0, 1] - tau_ucm_ref))
     assert np.log2(errs[0] / errs[1]) > 1.9 and np.log2(errs[1] / errs[2]) > 1.9
+
+
+def test_v1_2_1_extreme_stretch_small_time_n1_and_validation_regressions():
+    # A-H1: kbkz._strain_measure_steady free of inf * 0 -> NaN at large extensional stretch (2 * rate * t > 300)
+    s_lodge = kb.startup_stress(5.0, kn.uniaxial(100.0), [100.0], [1.0], kb.kernel_lodge())
+    assert not np.any(np.isnan(s_lodge))
+    s_rot_lodge = kb.startup_stress(5.0, kn.mixed(100.0, 100.0), [100.0], [1.0], kb.kernel_lodge())
+    assert not np.any(np.isnan(s_rot_lodge))
+
+    # A-H2: small-t/lam N1 quadratic growth without cancellation and without lam**2 overflow
+    assert cv.ucm_startup_shear(1e-10, 2.0, 1000.0, 1.0)[1] == pytest.approx(1000.0 * 4.0 * 1e-20, rel=1e-12)
+    assert lg.startup_shear(1e-10, 2.0, [1000.0], [1.0])[1] == pytest.approx(1000.0 * 4.0 * 1e-20, rel=1e-12)
+    assert cv.ucm_startup_shear(1.0, 1.0, 1e200, 1e200)[1] == pytest.approx(1.0, rel=1e-12)
+
+    # A-M3 & A-L1: extreme Wi >= 1e155, ||L|| >= 1e155, and near-unity stretch lam = 1 + 1e-15
+    assert np.all(np.isfinite(dm.giesekus_shear_exact(1e160, 1000.0, 1.0, 0.3)))
+    assert dm.giesekus_uniaxial_exact(1e160, 1000.0, 1.0, 0.3) == pytest.approx(2000.0 / 0.3)
+    assert dm.johnson_segalman_shear_exact(1e160, 1000.0, 1.0, 0.2) == (0.0, 0.0, 0.0)
+    assert np.isinf(kn.dissipation(kn.shear(1e160), 1.0))
+    assert np.isinf(st.invariants(np.eye(3) * 1e120)[2])
+    assert np.isinf(df.invariants(np.eye(3) * 1e120)[2])
+    t_nh, _ = el.uniaxial(1.0 + 1e-15, lambda i1, i2: el.neo_hookean(i1, i2, 1.0))
+    assert t_nh == pytest.approx(3e-15, rel=1e-12)
+
+    # A-M4 & A-M5: validation guards in convected, kbkz.strain_measure, gnf.wall_shear_rate_tube, phenomena
+    for bad in (
+        lambda: cv.upper_convected(np.ones((3, 3), dtype=bool), np.zeros((3, 3))),
+        lambda: cv.ucm_rate(np.zeros((3, 3)), np.zeros((3, 3)), -1.0, 1.0),
+        lambda: kb.strain_measure(np.full((3, 3), np.nan), kb.kernel_lodge()),
+        lambda: kb.strain_measure(np.ones((3, 3), dtype=bool), kb.kernel_lodge()),
+        lambda: gnf.wall_shear_rate_tube([1.0, 2.0], [10.0, 10.0], 1e-3),
+        lambda: ph.weissenberg_number(1.0, [0.0], [1.0]),
+        lambda: ph.overshoot(1.0, [0.0], [1.0]),
+    ):
+        with pytest.raises(ValueError):
+            bad()

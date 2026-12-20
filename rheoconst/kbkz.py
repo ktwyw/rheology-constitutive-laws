@@ -117,15 +117,26 @@ def kernel_doi_edwards():
 
 def strain_measure(B, kernel, Binv=None) -> np.ndarray:
     """Strain measure ``phi1 B + phi2 B^(-1)`` for a Finger tensor or a stack of Finger tensors."""
-    B_arr = np.asarray(B, float)
+    raw_B = np.asarray(B)
+    if isinstance(B, (bool, np.bool_)) or raw_B.dtype == bool or np.iscomplexobj(raw_B):
+        raise ValueError("B must be a real numeric array")
+    B_arr = np.asarray(raw_B, dtype=float)
     if B_arr.ndim < 2 or B_arr.shape[-2:] != (3, 3):
         raise ValueError("B must have trailing shape (3, 3)")
+    if np.any(np.isnan(B_arr)):
+        raise ValueError("B must not contain NaN")
     if Binv is None:
-        Binv_arr = np.linalg.inv(B_arr)
+        with np.errstate(over="ignore", invalid="ignore"):
+            Binv_arr = np.linalg.inv(B_arr)
     else:
-        Binv_arr = np.asarray(Binv, float)
+        raw_Bi = np.asarray(Binv)
+        if isinstance(Binv, (bool, np.bool_)) or raw_Bi.dtype == bool or np.iscomplexobj(raw_Bi):
+            raise ValueError("Binv must be a real numeric array")
+        Binv_arr = np.asarray(raw_Bi, dtype=float)
         if Binv_arr.shape != B_arr.shape:
             raise ValueError("Binv must have the same shape as B")
+        if np.any(np.isnan(Binv_arr)):
+            raise ValueError("Binv must not contain NaN")
 
     with np.errstate(over="ignore", invalid="ignore"):
         i1 = np.trace(B_arr, axis1=-2, axis2=-1)
@@ -285,7 +296,10 @@ def _strain_measure_steady(L: np.ndarray, s: np.ndarray, kernel) -> tuple[np.nda
                 mu_e,
             )
             S_ext = np.zeros((ext.size, 3, 3))
-            S_ext[:, idx, idx] = c1[:, None] * p_plus + c2[:, None] * p_minus
+            with np.errstate(over="ignore", invalid="ignore"):
+                t_plus = np.where(p_plus == 0.0, 0.0, c1[:, None] * p_plus)
+                t_minus = np.where(p_minus == 0.0, 0.0, c2[:, None] * p_minus)
+            S_ext[:, idx, idx] = t_plus + t_minus
             S_ex[ext] = S_ext
             s_iso[ext] = 0.0
         return S_ex, s_iso
@@ -376,7 +390,10 @@ def _strain_measure_steady(L: np.ndarray, s: np.ndarray, kernel) -> tuple[np.nda
         )
         for idx_k, j in enumerate(ext_arr):
             p_plus, p_minus = ext_data[idx_k][0], ext_data[idx_k][1]
-            S_ex[j] = c1[idx_k] * p_plus + c2[idx_k] * p_minus
+            with np.errstate(over="ignore", invalid="ignore"):
+                tp = np.where(p_plus == 0.0, 0.0, c1[idx_k] * p_plus)
+                tm = np.where(p_minus == 0.0, 0.0, c2[idx_k] * p_minus)
+            S_ex[j] = tp + tm
             s_iso[j] = 0.0
 
     return S_ex, s_iso

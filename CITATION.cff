@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use this book or rheoconst in teaching or research, please cite it as below."
 type: software
 title: "Rheology Constitutive Laws by Computing"
-version: "1.2.0"
+version: "1.2.1"
 date-released: "2026-12-20"
 authors:
   - family-names: Wang

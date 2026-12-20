@@ -34,7 +34,7 @@ Or browse the executed notebooks on the [book site](https://ktwyw.github.io/rheo
 
 ## Status
 
-Complete (release `1.2.0`): all 16 chapter notebooks and 16 worked-solution notebooks (64 exercises) are executed in fresh kernels at 180 DPI, and every model is verified against an independent analytical, quadrature, finite-difference, finite-volume, eigenvalue, or Monte Carlo calculation. The book covers Chapters 1 to 4 of Macosko (1994) in 16 chapters; their contents are summarised under [What's inside](#whats-inside) and [Roadmap](#roadmap).
+Complete (release `1.2.1`): all 16 chapter notebooks and 16 worked-solution notebooks (64 exercises) are executed in fresh kernels at 180 DPI, and every model is verified against an independent analytical, quadrature, finite-difference, finite-volume, eigenvalue, or Monte Carlo calculation. The book covers Chapters 1 to 4 of Macosko (1994) in 16 chapters; their contents are summarised under [What's inside](#whats-inside) and [Roadmap](#roadmap).
 
 ## What the checks show
 
@@ -373,7 +373,7 @@ If you use this book or `rheoconst` in teaching or research, please cite it usin
 @software{wang2026rheoconst,
   author  = {Wang, Yanwei},
   title   = {Rheology Constitutive Laws by Computing},
-  version = {1.2.0},
+  version = {1.2.1},
   year    = {2026},
   url     = {https://github.com/ktwyw/rheology-constitutive-laws}
 }

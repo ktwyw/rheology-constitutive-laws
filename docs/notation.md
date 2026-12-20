@@ -13,7 +13,7 @@ Sign convention: tension is positive, the total stress is $\mathbf T=-p\mathbf I
 | $\sigma_1\le\sigma_2\le\sigma_3$ | principal stresses | Pa |
 | $\chi$ | extinction angle, between the larger principal axis and the flow direction | rad |
 | $\mathbf x'$, $\mathbf x$ | position of a material point in the reference (past) and present state | m |
-| $\mathbf F$ | deformation gradient, $F_{ij}=\partial x_i/\partial x'_j$ | – |
+| $\mathbf F$ | deformation gradient, $F_{ij}=\partial x_i/\partial {x'}_j$ | – |
 | $\mathbf R$, $\mathbf U$, $\mathbf V$, $\omega$ | rotation and right and left stretch tensors, $\mathbf F=\mathbf R\cdot\mathbf U=\mathbf V\cdot\mathbf R$; polar rotation angle in simple shear, Eq. (2.6) | –; rad |
 | $\mathbf B$, $\mathbf C$ | Finger tensor $\mathbf F\cdot\mathbf F^{\mathsf T}$ and Cauchy–Green tensor $\mathbf F^{\mathsf T}\cdot\mathbf F$ | – |
 | $I_B$, $II_B$, $III_B$ | invariants of the Finger tensor, Eq. (2.14) | – |

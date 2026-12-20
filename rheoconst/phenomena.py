@@ -51,6 +51,8 @@ def damping(gamma, terms=DAMPING_LDPE):
 def weissenberg_number(rate, G, lam):
     """Weissenberg number ``rate * lam0`` with the mean relaxation time ``lam0 = sum(G lam^2)/sum(G lam)``."""
     G, lam = modes(G, lam)
+    if float(np.sum(G)) <= 0.0:
+        raise ValueError("at least one mode must have a positive modulus")
     r = as_real_array(rate, "rate")
     return r * np.sum(G * lam**2) / np.sum(G * lam) + 0.0
 
@@ -60,7 +62,7 @@ def _phi1(x):
     x = np.asarray(x, float)
     small = x < 1e-3
     xs = np.where(small, 1.0, x)
-    return np.where(small, 0.5 - x / 3.0 + x**2 / 8.0, (1.0 - np.exp(-xs) * (1.0 + xs)) / xs**2)
+    return np.where(small, 0.5 - x / 3.0 + x**2 / 8.0 - x**3 / 30.0, (1.0 - np.exp(-xs) * (1.0 + xs)) / xs**2)
 
 
 def _phi2(x):
@@ -137,6 +139,8 @@ def overshoot(rate: float, G, lam, terms=DAMPING_LDPE, n: int = 4001):
         raise ValueError("rate must be non-zero")
     n = as_int_param(n, "n", min_value=3)
     G, lam = modes(G, lam)
+    if float(np.sum(G)) <= 0.0:
+        raise ValueError("at least one mode must have a positive modulus")
     _terms(terms)
     r_abs = abs(rate)
     t_lo = 1e-4 / r_abs

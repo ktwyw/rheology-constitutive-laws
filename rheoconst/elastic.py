@@ -105,9 +105,11 @@ def cauchy_stress(F, model, p: float = 0.0) -> np.ndarray:
 def uniaxial(lam, model):
     """Uniaxial extension: true stress ``T11 - T22`` and engineering stress (force per reference area)."""
     lam_arr = as_real_array(lam, "lam", positive=True)
+    dm1 = lam_arr - 1.0
     i1, i2 = lam_arr**2 + 2.0 / lam_arr, 2.0 * lam_arr + lam_arr**-2.0
     _, w1, w2 = model(i1, i2)
-    true = (2.0 * (w1 + w2 / lam_arr) * (lam_arr**2 - 1.0 / lam_arr)) + 0.0
+    stretch_diff = (dm1 * (lam_arr * (lam_arr + 1.0) + 1.0)) / lam_arr
+    true = (2.0 * (w1 + w2 / lam_arr) * stretch_diff) + 0.0
     eng = (true / lam_arr) + 0.0
     if np.ndim(lam) == 0:
         return float(true) + 0.0, float(eng) + 0.0
@@ -117,9 +119,11 @@ def uniaxial(lam, model):
 def equibiaxial(lam, model):
     """Equibiaxial extension: true stress ``T11 - T33`` and engineering stress in each stretched direction."""
     lam_arr = as_real_array(lam, "lam", positive=True)
+    dm1 = lam_arr - 1.0
     i1, i2 = 2.0 * lam_arr**2 + lam_arr**-4.0, lam_arr**4 + 2.0 / lam_arr**2
     _, w1, w2 = model(i1, i2)
-    true = (2.0 * (w1 + w2 * lam_arr**2) * (lam_arr**2 - lam_arr**-4.0)) + 0.0
+    stretch_diff = (dm1 * (lam_arr + 1.0) * (lam_arr**4 + lam_arr**2 + 1.0)) / lam_arr**4
+    true = (2.0 * (w1 + w2 * lam_arr**2) * stretch_diff) + 0.0
     eng = (true / lam_arr) + 0.0
     if np.ndim(lam) == 0:
         return float(true) + 0.0, float(eng) + 0.0
@@ -129,10 +133,11 @@ def equibiaxial(lam, model):
 def planar(lam, model):
     """Planar extension (direction 3 held): ``T11 - T22`` and ``T33 - T22`` (the stress that holds the width)."""
     lam_arr = as_real_array(lam, "lam", positive=True)
+    dm1 = lam_arr - 1.0
     i1 = lam_arr**2 + lam_arr**-2.0 + 1.0
     _, w1, w2 = model(i1, i1)
-    s1 = (2.0 * (w1 + w2) * (lam_arr**2 - lam_arr**-2.0)) + 0.0
-    s2 = (2.0 * (w1 + w2 * lam_arr**2) * (1.0 - lam_arr**-2.0)) + 0.0
+    s1 = (2.0 * (w1 + w2) * (dm1 * (lam_arr + 1.0) * (lam_arr**2 + 1.0) / lam_arr**2)) + 0.0
+    s2 = (2.0 * (w1 + w2 * lam_arr**2) * (dm1 * (lam_arr + 1.0) / lam_arr**2)) + 0.0
     if np.ndim(lam) == 0:
         return float(s1) + 0.0, float(s2) + 0.0
     return s1, s2
@@ -167,7 +172,7 @@ def ogden_energy(lams, mu, alpha) -> float | np.ndarray:
     if lams_arr.ndim == 0 or lams_arr.shape[-1] != 3:
         raise ValueError("lams must have 3 principal stretches along the last axis")
     mu_arr, al_arr = _check_ogden_params(mu, alpha)
-    log_lams = np.log(lams_arr)
+    log_lams = np.where(np.abs(lams_arr - 1.0) < 0.5, np.log1p(lams_arr - 1.0), np.log(lams_arr))
     val = sum((m / a) * np.sum(np.expm1(a * log_lams), axis=-1) for m, a in zip(mu_arr, al_arr, strict=True))
     if lams_arr.ndim == 1:
         return float(val) + 0.0
@@ -185,7 +190,7 @@ def ogden_uniaxial(lam, mu, alpha):
     """Ogden model in uniaxial extension: true stress ``T11 - T22`` and engineering stress."""
     lam_arr = as_real_array(lam, "lam", positive=True)
     mu_arr, al_arr = _check_ogden_params(mu, alpha)
-    log_lam = np.log(lam_arr)
+    log_lam = np.where(np.abs(lam_arr - 1.0) < 0.5, np.log1p(lam_arr - 1.0), np.log(lam_arr))
     true = (
         sum(m * (np.expm1(a * log_lam) - np.expm1(-0.5 * a * log_lam)) for m, a in zip(mu_arr, al_arr, strict=True))
         + 0.0
@@ -200,7 +205,7 @@ def ogden_equibiaxial(lam, mu, alpha):
     """Ogden model in equibiaxial extension: true stress ``T11 - T33`` and engineering stress."""
     lam_arr = as_real_array(lam, "lam", positive=True)
     mu_arr, al_arr = _check_ogden_params(mu, alpha)
-    log_lam = np.log(lam_arr)
+    log_lam = np.where(np.abs(lam_arr - 1.0) < 0.5, np.log1p(lam_arr - 1.0), np.log(lam_arr))
     true = (
         sum(m * (np.expm1(a * log_lam) - np.expm1(-2.0 * a * log_lam)) for m, a in zip(mu_arr, al_arr, strict=True))
         + 0.0

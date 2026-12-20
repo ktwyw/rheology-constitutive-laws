@@ -1,6 +1,6 @@
 # Rheology Constitutive Laws by Computing
 
-**Stress, deformation and the classical constitutive equations of rheology, learned by computing in 16 executed notebooks with worked solutions.**
+**Stress, deformation and the classical constitutive equations of rheology, learned by computing in 32 executed Jupyter notebooks (16 chapters and 16 worked-solution notebooks).**
 
 ```{figure} images/stress_ellipsoid.gif
 :name: fig-intro-hero
@@ -32,7 +32,7 @@ Every constitutive law in rheology connects a stress to a deformation. This book
 :width: 96%
 :alt: Animation of start-up of shear of a single Giesekus mode across four Weissenberg numbers
 
-**Chapter 16:** start-up of steady shear for a single Giesekus mode ($\alpha = 0.3$) across four Weissenberg numbers. Shear-stress overshoot grows and shifts to shorter times as $\mathrm{Wi}$ increases, while first normal-stress overshoot peaks at roughly twice the shear strain.
+**Chapter 16:** start-up of steady shear for a single Giesekus mode with $\alpha = 0.3$ across four Weissenberg numbers. Shear-stress overshoot grows and shifts to shorter times as $\mathrm{Wi}$ increases, while first normal-stress overshoot peaks at roughly twice the shear strain.
 ```
 
 ```{figure} images/lodge_memory.gif

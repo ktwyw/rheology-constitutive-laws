@@ -127,12 +127,13 @@ def cauchy_green(F) -> np.ndarray:
 def invariants(B) -> tuple[float, float, float]:
     """Invariants ``I = tr B``, ``II = sum of principal 2x2 minors`` and ``III = det B`` of a deformation tensor."""
     B = as_real_array(B, "B", shape=(3, 3))
-    i1 = float(np.trace(B)) + 0.0
-    m01 = B[0, 0] * B[1, 1] - B[0, 1] * B[1, 0]
-    m12 = B[1, 1] * B[2, 2] - B[1, 2] * B[2, 1]
-    m02 = B[0, 0] * B[2, 2] - B[0, 2] * B[2, 0]
-    i2 = float(m01 + m12 + m02) + 0.0
-    i3 = float(np.linalg.det(B)) + 0.0
+    with np.errstate(over="ignore"):
+        i1 = float(np.trace(B)) + 0.0
+        m01 = B[0, 0] * B[1, 1] - B[0, 1] * B[1, 0]
+        m12 = B[1, 1] * B[2, 2] - B[1, 2] * B[2, 1]
+        m02 = B[0, 0] * B[2, 2] - B[0, 2] * B[2, 0]
+        i2 = float(m01 + m12 + m02) + 0.0
+        i3 = float(np.linalg.det(B)) + 0.0
     return i1, i2, i3
 
 

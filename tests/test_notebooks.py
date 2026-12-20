@@ -191,6 +191,12 @@ def test_mathjax_gfm_and_markdown_hygiene():
             assert "%" not in inner, (
                 f"{rel_name}: '%' inside inline math breaks GFM/KaTeX: {expr!r}"
             )
+            assert not re.search(r"<[A-Za-z]", inner), (
+                f"{rel_name}: '<letter' inside inline math triggers GFM HTML tag parsing: {expr!r}"
+            )
+            assert "'_" not in inner and ")_" not in inner, (
+                f"{rel_name}: punctuation before '_' inside inline math breaks GFM: {expr!r}"
+            )
             assert not prev_ch.isalnum(), (
                 f"{rel_name}: alphanumeric char {prev_ch!r} attached before inline math {expr!r}"
             )
@@ -216,14 +222,27 @@ def test_mathjax_gfm_and_markdown_hygiene():
                 cell_no_code = re.sub(r"```.*?```", "", cell.source, flags=re.S)
                 cell_no_code = re.sub(r"`+[^`\n]+`+", "", cell_no_code)
                 cell_no_code = re.sub(r"\$\$.*?\$\$", "", cell_no_code, flags=re.S)
+                assert "-$" not in cell_no_code, f"{label}: avoid '-$' which breaks GitHub GFM inline math"
+                assert not re.search(r"\]\(https://doi\.org/10\.1016/[^)\s]*\(", cell_no_code), (
+                    f"{label}: unencoded '(' inside Elsevier 10.1016 DOI URL"
+                )
                 for m in re.finditer(r"(?<!\\)\$(?!\$)([^$\n]+?)(?<!\\)\$", cell_no_code):
                     expr = m.group(0)
                     inner = m.group(1)
+                    start, end = m.span()
+                    prev_ch = cell_no_code[start - 1] if start > 0 else " "
+                    next_ch = cell_no_code[end] if end < len(cell_no_code) else " "
                     assert not inner[0].isspace() and not inner[-1].isspace(), (
                         f"{label}: leading/trailing space inside inline math breaks GFM: {expr!r}"
                     )
                     assert "%" not in inner, (
                         f"{label}: '%' inside inline math breaks GFM/KaTeX: {expr!r}"
+                    )
+                    assert not re.search(r"<[A-Za-z]", inner), (
+                        f"{label}: '<letter' inside inline math triggers GFM HTML tag parsing: {expr!r}"
+                    )
+                    assert not prev_ch.isalnum() and not next_ch.isalnum(), (
+                        f"{label}: alphanumeric attached to '$' delimiter breaks GFM: {expr!r}"
                     )
                     assert "'_" not in inner and ")_" not in inner, (
                         f"{label}: punctuation before '_' inside inline math breaks GFM: {expr!r}"
@@ -327,15 +346,20 @@ def test_visuals_links_myst_toc_and_metadata_consistency():
         "myst.yml must set project.numbering.equation: false to avoid double-numbering \\tag{...}"
     )
     toc_files: list[str] = []
+    toc_titles: list[str] = []
 
     def collect_toc(items: list[dict]) -> None:
         for entry in items:
+            if "title" in entry:
+                toc_titles.append(entry["title"])
             if "file" in entry:
                 toc_files.append(entry["file"])
             if "children" in entry:
                 collect_toc(entry["children"])
 
     collect_toc(myst_cfg["project"]["toc"])
+    for t in toc_titles:
+        assert len(t) <= 28, f"myst.yml TOC title too long for single-line sidebar ({len(t)} chars): {t!r}"
     top_titles = [entry.get("title") for entry in myst_cfg["project"]["toc"] if "title" in entry]
     assert "Worked Solutions" in top_titles, "myst.yml must group solutions under 'Worked Solutions'"
     assert "Appendices" in top_titles, "myst.yml must group reference pages under 'Appendices'"

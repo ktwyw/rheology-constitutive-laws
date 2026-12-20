@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 (2026-12-20)
+
+Post-release numerical, validation, GFM inline-math, and Macosko trilogy parity polish across `rheoconst`, notebooks, and MyST navigation.
+
+- **Asymptotic & extreme-stretch viscoelastic hardening (`rheoconst.kbkz`, `convected`, `lodge`, `lve`, `differential`, `elastic`, `gnf`, `phenomena`):** eliminated `inf * 0 -> NaN` transverse diagonal corruption at extreme extensional stretches $2\dot{\varepsilon}t > 300$ for unbounded kernels in `kbkz._strain_measure_steady`; introduced overflow- and cancellation-free `_phi1(t / lam)` for quadratic $O(t^2)$ normal-stress growth in `convected.ucm_startup_shear` and `lodge.startup_shear` down to sub-femtosecond steps; added high-Weissenberg $|\mathrm{Wi}| > 10^{150}$ asymptotic branches in `differential.giesekus_shear_exact`, `giesekus_uniaxial_exact`, and `johnson_segalman_shear_exact` and routed `sqrt(2 D:D)` through overflow-safe `kinematics.shear_rate`; factored $(\lambda - 1)$ and `log1p` near unity in `elastic`; and enforced `_validation` domain guards in `convected._sym`, `ucm_rate`, `lcm_rate`, `kbkz.strain_measure`, `gnf.wall_shear_rate_tube`, and `phenomena.weissenberg_number`/`overshoot`.
+- **MyST equations, GFM inline math & single-line sidebar TOC (`notebooks/`, `solutions/`, `docs/`, `myst.yml`, `tests/`):** resolved the `<i` GFM HTML-tag hazard in Chapter 9 (`\sum_{j < i}`) and `{x'}_j` subscript escaping in `docs/notation.md`; stacked wide multi-matrix display equations in Chapters 1, 2, 5, and Solutions 10; aligned `myst.yml` Part, Chapter, and `Sol XX` sidebar titles to single-line Title Case matching `rheometry-by-computing` and `rheology-complex-fluids`; and expanded `tests/test_regressions.py` and `tests/test_notebooks.py`.
+
 ## 1.2.0 (2026-12-20)
 
 Second-pass flagship numerical, asymptotic, visual, bibliographic, and notebook-verification release bringing `rheology-constitutive-laws` to full parity with `rheometry-by-computing` (`v1.2.1`), `rheology-complex-fluids` (`v1.1.1`), and the *Computational Rheology Trilogy*.

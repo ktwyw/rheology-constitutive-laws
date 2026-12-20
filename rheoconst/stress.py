@@ -137,12 +137,13 @@ def normal_stress_differences(T) -> tuple[float, float]:
 def invariants(T) -> tuple[float, float, float]:
     """Invariants ``I = tr T``, ``II = sum of principal 2x2 minors`` and ``III = det T``."""
     T = _as_tensor(T)
-    i1 = float(np.trace(T)) + 0.0
-    m01 = T[0, 0] * T[1, 1] - T[0, 1] * T[1, 0]
-    m12 = T[1, 1] * T[2, 2] - T[1, 2] * T[2, 1]
-    m02 = T[0, 0] * T[2, 2] - T[0, 2] * T[2, 0]
-    i2 = float(m01 + m12 + m02) + 0.0
-    i3 = float(np.linalg.det(T)) + 0.0
+    with np.errstate(over="ignore"):
+        i1 = float(np.trace(T)) + 0.0
+        m01 = T[0, 0] * T[1, 1] - T[0, 1] * T[1, 0]
+        m12 = T[1, 1] * T[2, 2] - T[1, 2] * T[2, 1]
+        m02 = T[0, 0] * T[2, 2] - T[0, 2] * T[2, 0]
+        i2 = float(m01 + m12 + m02) + 0.0
+        i3 = float(np.linalg.det(T)) + 0.0
     return i1, i2, i3
 
 

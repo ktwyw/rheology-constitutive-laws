@@ -47,6 +47,16 @@ def _phi0(z) -> np.ndarray:
     return np.where(small, 1.0 - z * (0.5 - z * (1.0 / 6.0 - z / 24.0)), -np.expm1(-zs) / zs) + 0.0
 
 
+def _phi1(z) -> np.ndarray:
+    """Cancellation-free ``(1 - exp(-z)*(1 + z))/z^2`` for non-negative ``z``."""
+    z = np.asarray(z, dtype=float)
+    small = np.abs(z) < 1e-3
+    zs = np.where(small, 1.0, np.minimum(z, 750.0))
+    series = 0.5 - z * (1.0 / 3.0 - z * (1.0 / 8.0 - z / 30.0))
+    tail = np.where(z > 750.0, 0.0, np.exp(-zs) * (1.0 + zs))
+    return np.where(small, series, (1.0 - tail) / np.where(small, 1.0, z * z)) + 0.0
+
+
 def modes(G, lam) -> tuple[np.ndarray, np.ndarray]:
     """Return validated mode arrays ``(G, lam)``: equal length, relaxation times positive, moduli not negative."""
     G_raw = as_real_array(G, "G", non_negative=True)

@@ -12,8 +12,8 @@ import math
 import numpy as np
 
 from ._validation import as_real_array, as_real_float
-from .kinematics import rate_of_deformation
-from .lve import _phi0
+from .kinematics import rate_of_deformation, shear_rate
+from .lve import _phi0, _phi1
 
 __all__ = [
     "upper_convected",
@@ -33,11 +33,8 @@ __all__ = [
 ]
 
 
-def _sym(A) -> np.ndarray:
-    A = np.asarray(A, float)
-    if A.shape != (3, 3):
-        raise ValueError("tensors must have shape (3, 3)")
-    return A
+def _sym(A, name: str = "tensor") -> np.ndarray:
+    return as_real_array(A, name, shape=(3, 3))
 
 
 def upper_convected(A, L, dA_dt=None) -> np.ndarray:
@@ -73,8 +70,7 @@ def cef_stress(L, viscosity, psi1, psi2) -> np.ndarray:
     ``viscosity``, ``psi1`` and ``psi2`` are functions of the shear rate ``sqrt(2 D:D)``.
     """
     L_arr = as_real_array(L, "L", shape=(3, 3))
-    D = rate_of_deformation(L_arr)
-    rate = float(np.sqrt(2.0 * np.sum(D * D)))
+    rate = shear_rate(L_arr)
     if rate == 0.0:
         return np.zeros((3, 3))
     return second_order_stress(L_arr, viscosity(rate), psi1(rate), psi2(rate))
@@ -98,13 +94,17 @@ def second_order_extension(rate, eta0: float, psi1: float, psi2: float, m: float
 
 def ucm_rate(tau, L, eta0: float, lam: float) -> np.ndarray:
     """Time derivative of the stress of an upper-convected Maxwell mode: ``L tau + tau L^T - (tau - 2 eta0 D)/lam``."""
-    tau, L = _sym(tau), _sym(L)
+    tau, L = _sym(tau, "tau"), _sym(L, "L")
+    eta0 = as_real_float(eta0, "eta0", non_negative=True)
+    lam = as_real_float(lam, "lam", positive=True)
     return L @ tau + tau @ L.T - (tau - 2.0 * eta0 * rate_of_deformation(L)) / lam
 
 
 def lcm_rate(tau, L, eta0: float, lam: float) -> np.ndarray:
     """Time derivative of the stress of a lower-convected Maxwell mode: ``-L^T tau - tau L - (tau - 2 eta0 D)/lam``."""
-    tau, L = _sym(tau), _sym(L)
+    tau, L = _sym(tau, "tau"), _sym(L, "L")
+    eta0 = as_real_float(eta0, "eta0", non_negative=True)
+    lam = as_real_float(lam, "lam", positive=True)
     return -L.T @ tau - tau @ L - (tau - 2.0 * eta0 * rate_of_deformation(L)) / lam
 
 
@@ -238,8 +238,26 @@ def ucm_startup_shear(t, rate: float, eta0: float, lam: float):
     rate = as_real_float(rate, "rate")
     eta0 = as_real_float(eta0, "eta0", non_negative=True)
     lam = as_real_float(lam, "lam", positive=True)
-    x = as_real_array(t, "t", non_negative=True) / lam
-    return eta0 * rate * (-np.expm1(-x)) + 0.0, 2.0 * eta0 * lam * rate**2 * (1.0 - np.exp(-x) * (1.0 + x)) + 0.0
+    t_arr = as_real_array(t, "t", non_negative=True)
+    x = t_arr / lam
+    small = x <= 1.0
+    xc = np.minimum(x, 750.0)
+    ts = np.where(small, t_arr, 0.0)
+    g_mod = eta0 / lam
+    eta_big = np.where(small, 0.0, eta0)
+    lam_big = np.where(small, 0.0, lam)
+    with np.errstate(over="ignore"):
+        t12 = np.where(
+            small,
+            g_mod * rate * ts * _phi0(np.minimum(x, 1.0)),
+            eta_big * rate * (-np.expm1(-np.where(small, 1.0, x))),
+        ) + 0.0
+        n1 = np.where(
+            small,
+            2.0 * g_mod * (rate * ts) ** 2 * _phi1(np.minimum(x, 1.0)),
+            2.0 * g_mod * (lam_big * rate) ** 2 * (1.0 - np.where(x > 750.0, 0.0, np.exp(-xc) * (1.0 + xc))),
+        ) + 0.0
+    return t12, n1
 
 
 def ucm_cessation_shear(t, rate: float, eta0: float, lam: float):

@@ -12,7 +12,7 @@ import math
 import numpy as np
 
 from ._validation import as_real_array, as_real_float
-from .lve import _maxwell_kernels, _phi0, memory_function, modes, relaxation_modulus
+from .lve import _maxwell_kernels, _phi0, _phi1, memory_function, modes, relaxation_modulus
 
 __all__ = [
     "deformation_history",
@@ -136,10 +136,24 @@ def startup_shear(t, rate: float, G, lam):
     """Shear stress and first normal stress difference after start-up of steady shear (sum over the modes)."""
     G, lam = modes(G, lam)
     rate = as_real_float(rate, "rate")
-    x = as_real_array(t, "t", non_negative=True)[..., None] / lam
-    t12 = np.sum(G * lam * rate * (-np.expm1(-x)), axis=-1) + 0.0
-    n1 = np.sum(2.0 * G * lam**2 * rate**2 * (1.0 - np.exp(-x) * (1.0 + x)), axis=-1) + 0.0
-    return t12, n1
+    t_e = as_real_array(t, "t", non_negative=True)[..., None]
+    x = t_e / lam
+    small = x <= 1.0
+    xc = np.minimum(x, 750.0)
+    ts = np.where(small, t_e, 0.0)
+    lam_big = np.where(small, 0.0, lam)
+    with np.errstate(over="ignore"):
+        t12_modes = np.where(
+            small,
+            G * rate * ts * _phi0(np.minimum(x, 1.0)),
+            G * lam_big * rate * (-np.expm1(-np.where(small, 1.0, x))),
+        )
+        n1_modes = np.where(
+            small,
+            2.0 * G * (rate * ts) ** 2 * _phi1(np.minimum(x, 1.0)),
+            2.0 * G * (lam_big * rate) ** 2 * (1.0 - np.where(x > 750.0, 0.0, np.exp(-xc) * (1.0 + xc))),
+        )
+    return np.sum(t12_modes, axis=-1) + 0.0, np.sum(n1_modes, axis=-1) + 0.0
 
 
 def _principal_excess(t, a, G, lam):

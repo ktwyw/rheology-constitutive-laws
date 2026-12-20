@@ -279,7 +279,7 @@ def wall_shear_rate_tube(Q, tau_w, R: float) -> np.ndarray:
     The derivative is taken numerically from the data (second-order differences in the logarithms).
     """
     Q_arr = as_real_array(Q, "Q", positive=True, ndim=1, min_size=2)
-    tw_arr = as_real_array(tau_w, "tau_w", positive=True, ndim=1, min_size=2)
+    tw_arr = as_real_array(tau_w, "tau_w", positive=True, ndim=1, min_size=2, strictly_increasing=True)
     R_val = as_real_float(R, "R", positive=True)
     if Q_arr.shape != tw_arr.shape:
         raise ValueError("Q and tau_w must have the same 1D shape")

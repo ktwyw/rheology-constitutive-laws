@@ -13,6 +13,7 @@ import numpy as np
 
 from ._validation import as_int_param, as_real_array, as_real_float
 from .kinematics import rate_of_deformation
+from .kinematics import shear_rate as _kin_shear_rate
 
 __all__ = [
     "ucm",
@@ -107,8 +108,8 @@ def white_metzner(a: float):
     a = as_real_float(a, "a", non_negative=True)
 
     def rate(tau, L, eta0, lam):
-        base, D, _ = _base(tau, L, eta0, lam)
-        return base - a * np.sqrt(2.0 * np.sum(D * D)) * tau
+        base, _, _ = _base(tau, L, eta0, lam)
+        return base - a * _kin_shear_rate(L) * tau
 
     return rate
 
@@ -196,7 +197,7 @@ def steady_stress(rate, L, eta0: float, lam: float, growth: float = 1.25) -> np.
     if eta0 == 0.0:
         return np.zeros((3, 3))
     D = rate_of_deformation(L_arr)
-    size = float(np.sqrt(2.0 * np.sum(D**2))) * lam
+    size = _kin_shear_rate(L_arr) * lam
     if size == 0.0:
         return np.zeros((3, 3))
     G = eta0 / lam
@@ -323,18 +324,36 @@ def giesekus_shear_exact(shear_rate, eta0: float, lam: float, alpha: float):
         raise ValueError("Giesekus mobility factor alpha must lie in [0, 1]")
     scalar = np.ndim(shear_rate) == 0
     w = lam * as_real_array(shear_rate, "shear_rate")
-    s = np.sqrt(1.0 + 16.0 * alpha * (1.0 - alpha) * w**2)
-    chi = np.sqrt(2.0 / (s + 1.0))  # chi^2 = 2/(s + 1), without cancellation
-    # Factor out 2*(1 - alpha) so f = (alpha * q_w2 * w^2) / (alpha * q_w2 * w^2 + chi) has no 0/0
-    q_w2 = 8.0 / ((s + 1.0) ** 2 * (1.0 + chi))
-    q = alpha * q_w2 * w**2
-    den = q + chi
-    f = q / den
-    one_minus_f = chi / den
-    f_over_alpha_w2 = q_w2 / den
-    eta = eta0 * one_minus_f**2 / (1.0 + (1.0 - 2.0 * alpha) * f) + 0.0
-    psi1 = 2.0 * eta0 * lam * q_w2 * (1.0 - alpha * f) / chi + 0.0
-    psi2 = -eta0 * lam * alpha * f_over_alpha_w2 + 0.0
+    big = np.abs(w) > 1e150
+    w_mod = np.where(big, 0.0, w)
+    s_mod = np.sqrt(1.0 + 16.0 * alpha * (1.0 - alpha) * w_mod**2)
+    chi_mod = np.sqrt(2.0 / (s_mod + 1.0))
+    q_w2_mod = 8.0 / ((s_mod + 1.0) ** 2 * (1.0 + chi_mod))
+    q_mod = alpha * q_w2_mod * w_mod**2
+    den_mod = q_mod + chi_mod
+    f_mod = q_mod / den_mod
+    omf_mod = chi_mod / den_mod
+    foaw2_mod = q_w2_mod / den_mod
+    eta_mod = eta0 * omf_mod**2 / (1.0 + (1.0 - 2.0 * alpha) * f_mod)
+    psi1_mod = 2.0 * eta0 * lam * q_w2_mod * (1.0 - alpha * f_mod) / chi_mod
+    psi2_mod = -eta0 * lam * alpha * foaw2_mod
+    if np.any(big):
+        wa = np.where(big, np.abs(w), 1.0)
+        if alpha == 0.0:
+            eta = np.where(big, eta0, eta_mod) + 0.0
+            psi1 = np.where(big, 2.0 * eta0 * lam, psi1_mod) + 0.0
+            psi2 = np.where(big, 0.0, psi2_mod) + 0.0
+        elif alpha == 1.0:
+            eta = np.where(big, 0.0, eta_mod) + 0.0
+            psi1 = np.where(big, 0.0, psi1_mod) + 0.0
+            psi2 = np.where(big, 0.0, psi2_mod) + 0.0
+        else:
+            c_inf = math.sqrt(1.0 - alpha) / (2.0 * alpha * (1.0 - alpha))
+            eta = np.where(big, eta0 * c_inf / wa, eta_mod) + 0.0
+            psi1 = np.where(big, (eta0 * lam * math.sqrt(2.0 / (alpha * (1.0 - alpha))) / wa) / np.sqrt(wa), psi1_mod) + 0.0
+            psi2 = np.where(big, 0.0, psi2_mod) + 0.0
+    else:
+        eta, psi1, psi2 = eta_mod + 0.0, psi1_mod + 0.0, psi2_mod + 0.0
     if scalar:
         return float(eta) + 0.0, float(psi1) + 0.0, float(psi2) + 0.0
     return eta, psi1, psi2
@@ -355,15 +374,18 @@ def giesekus_uniaxial_exact(extension_rate, eta0: float, lam: float, alpha: floa
         out = np.where(ok, 2.0 * eta0 / (1.0 - 2.0 * xs) + eta0 / (1.0 + xs), np.nan)
         return float(out) if scalar else out
     b = 1.0 - 2.0 * alpha
-    root_a = np.sqrt(1.0 - 4.0 * b * x + 4.0 * x**2)
-    root_b = np.sqrt(1.0 + 2.0 * b * x + x**2)
+    big = np.abs(x) > 1e150
+    xm = np.where(big, 0.0, x)
+    root_a = np.sqrt(1.0 - 4.0 * b * xm + 4.0 * xm**2)
+    root_b = np.sqrt(1.0 + 2.0 * b * xm + xm**2)
     # Citardauq rationalization avoids 0/0 as alpha -> 0 and cancellation at x -> 0
-    x_nz = np.where(x == 0.0, 1.0, x)
-    c_a = 1.0 - 2.0 * x
+    x_nz = np.where(xm == 0.0, 1.0, xm)
+    c_a = 1.0 - 2.0 * xm
     term_a = np.where(c_a >= 0.0, 4.0 / (c_a + root_a), (root_a - c_a) / (2.0 * alpha * x_nz))
-    c_b = 1.0 + x
+    c_b = 1.0 + xm
     term_b = np.where(c_b >= 0.0, 2.0 / (c_b + root_b), (c_b - root_b) / (2.0 * alpha * x_nz))
-    out = eta0 * (term_a + term_b) + 0.0
+    out_mod = eta0 * (term_a + term_b)
+    out = np.where(big, np.where(x > 0.0, 2.0 * eta0 / alpha, eta0 / alpha), out_mod) + 0.0
     return float(out) + 0.0 if scalar else out
 
 
@@ -376,10 +398,13 @@ def johnson_segalman_shear_exact(shear_rate, eta0: float, lam: float, xi: float)
         raise ValueError("Johnson-Segalman slip parameter xi must lie in [0, 2]")
     scalar = np.ndim(shear_rate) == 0
     w = lam * as_real_array(shear_rate, "shear_rate")
-    den = 1.0 + xi * (2.0 - xi) * w**2
-    eta = eta0 / den + 0.0
-    psi1 = 2.0 * eta0 * lam / den + 0.0
-    psi2 = -xi * eta0 * lam / den + 0.0
+    c_js = xi * (2.0 - xi)
+    big = (c_js > 0.0) & (np.abs(w) > 1e150)
+    wm = np.where(big, 0.0, w)
+    inv_den = np.where(big, 0.0, 1.0 / (1.0 + c_js * wm**2))
+    eta = eta0 * inv_den + 0.0
+    psi1 = 2.0 * eta0 * lam * inv_den + 0.0
+    psi2 = -xi * eta0 * lam * inv_den + 0.0
     if scalar:
         return float(eta) + 0.0, float(psi1) + 0.0, float(psi2) + 0.0
     return eta, psi1, psi2

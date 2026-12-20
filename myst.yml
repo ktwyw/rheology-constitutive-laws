@@ -2,7 +2,7 @@
 version: 1
 project:
   title: "Rheology Constitutive Laws by Computing"
-  description: "Stress, deformation and the classical constitutive equations of rheology: the elastic solid, the viscous liquid, linear and nonlinear viscoelasticity — 16 executed notebooks with every model checked against an independent calculation."
+  description: "Stress, deformation and the classical constitutive equations of rheology: the elastic solid, the viscous liquid, linear and nonlinear viscoelasticity — 32 executed Jupyter notebooks with every model checked against an independent calculation."
   keywords:
     - rheology
     - constitutive equations
@@ -31,86 +31,86 @@ project:
     - _build/**
   toc:
     - file: docs/intro.md
-    - title: "Part I — The elastic solid"
+    - title: "Part I — Elastic Solids"
       children:
         - file: notebooks/part1_elastic_solid/01_stress_tensor.ipynb
-          title: "01 · The stress tensor"
+          title: "01 · The Stress Tensor"
         - file: notebooks/part1_elastic_solid/02_finite_deformation.ipynb
-          title: "02 · Finite deformation"
+          title: "02 · Finite Deformation"
         - file: notebooks/part1_elastic_solid/03_neo_hookean.ipynb
-          title: "03 · Neo-Hookean & elastic solids"
+          title: "03 · Elastic Solids"
         - file: notebooks/part1_elastic_solid/04_equations_of_motion.ipynb
-          title: "04 · Torsion & inflation"
-    - title: "Part II — The viscous liquid"
+          title: "04 · Torsion & Inflation"
+    - title: "Part II — Viscous Liquids"
       children:
         - file: notebooks/part2_viscous_liquid/05_newtonian.ipynb
-          title: "05 · Velocity gradient & Newtonian"
+          title: "05 · Newtonian Liquids"
         - file: notebooks/part2_viscous_liquid/06_generalized_newtonian.ipynb
-          title: "06 · Generalised Newtonian liquids"
+          title: "06 · Shear-Thinning Flow"
         - file: notebooks/part2_viscous_liquid/07_plastic.ipynb
-          title: "07 · Plastic behaviour"
+          title: "07 · Yield-Stress Liquids"
         - file: notebooks/part2_viscous_liquid/08_energy_balance.ipynb
-          title: "08 · The energy balance"
-    - title: "Part III — Linear viscoelasticity"
+          title: "08 · The Energy Balance"
+    - title: "Part III — Linear Models"
       children:
         - file: notebooks/part3_linear_viscoelasticity/09_linear_viscoelastic.ipynb
-          title: "09 · General linear viscoelasticity"
+          title: "09 · Linear Viscoelastic"
         - file: notebooks/part3_linear_viscoelasticity/10_material_functions.ipynb
-          title: "10 · Small-strain material functions"
+          title: "10 · Material Functions"
         - file: notebooks/part3_linear_viscoelasticity/11_spectrum_fitting.ipynb
-          title: "11 · Fitting relaxation spectra"
-    - title: "Part IV — Nonlinear viscoelasticity"
+          title: "11 · Relaxation Spectra"
+    - title: "Part IV — Nonlinear Models"
       children:
         - file: notebooks/part4_nonlinear_viscoelasticity/12_nonlinear_phenomena.ipynb
-          title: "12 · Nonlinear phenomena"
+          title: "12 · Nonlinear Phenomena"
         - file: notebooks/part4_nonlinear_viscoelasticity/13_second_order_ucm.ipynb
-          title: "13 · Second-order fluid & UCM"
+          title: "13 · Second-Order & UCM"
         - file: notebooks/part4_nonlinear_viscoelasticity/14_lodge.ipynb
-          title: "14 · The Lodge rubber-like liquid"
+          title: "14 · Lodge Rubber Liquid"
         - file: notebooks/part4_nonlinear_viscoelasticity/15_kbkz.ipynb
-          title: "15 · K-BKZ and damping functions"
+          title: "15 · K-BKZ Integral Models"
         - file: notebooks/part4_nonlinear_viscoelasticity/16_differential_models.ipynb
-          title: "16 · Differential models"
+          title: "16 · Differential Models"
     - title: "Worked Solutions"
       children:
         - file: solutions/part1_elastic_solid/01_solutions.ipynb
-          title: "Sol 01 · The stress tensor"
+          title: "Sol 01 · Stress Tensor"
         - file: solutions/part1_elastic_solid/02_solutions.ipynb
-          title: "Sol 02 · Finite deformation"
+          title: "Sol 02 · Deformation"
         - file: solutions/part1_elastic_solid/03_solutions.ipynb
-          title: "Sol 03 · Neo-Hookean & elastic solids"
+          title: "Sol 03 · Elastic Solids"
         - file: solutions/part1_elastic_solid/04_solutions.ipynb
-          title: "Sol 04 · Torsion & inflation"
+          title: "Sol 04 · Torsion & Tubes"
         - file: solutions/part2_viscous_liquid/05_solutions.ipynb
-          title: "Sol 05 · Velocity gradient & Newtonian"
+          title: "Sol 05 · Newtonian Flow"
         - file: solutions/part2_viscous_liquid/06_solutions.ipynb
-          title: "Sol 06 · Generalised Newtonian liquids"
+          title: "Sol 06 · Shear Thinning"
         - file: solutions/part2_viscous_liquid/07_solutions.ipynb
-          title: "Sol 07 · Plastic behaviour"
+          title: "Sol 07 · Yield Stress"
         - file: solutions/part2_viscous_liquid/08_solutions.ipynb
-          title: "Sol 08 · The energy balance"
+          title: "Sol 08 · Energy Balance"
         - file: solutions/part3_linear_viscoelasticity/09_solutions.ipynb
-          title: "Sol 09 · General linear viscoelasticity"
+          title: "Sol 09 · Linear Models"
         - file: solutions/part3_linear_viscoelasticity/10_solutions.ipynb
-          title: "Sol 10 · Small-strain material functions"
+          title: "Sol 10 · Oscillation"
         - file: solutions/part3_linear_viscoelasticity/11_solutions.ipynb
-          title: "Sol 11 · Fitting relaxation spectra"
+          title: "Sol 11 · Spectrum Fits"
         - file: solutions/part4_nonlinear_viscoelasticity/12_solutions.ipynb
-          title: "Sol 12 · Nonlinear phenomena"
+          title: "Sol 12 · Normal Stress"
         - file: solutions/part4_nonlinear_viscoelasticity/13_solutions.ipynb
-          title: "Sol 13 · Second-order fluid & UCM"
+          title: "Sol 13 · Convected Laws"
         - file: solutions/part4_nonlinear_viscoelasticity/14_solutions.ipynb
-          title: "Sol 14 · The Lodge rubber-like liquid"
+          title: "Sol 14 · Lodge Liquid"
         - file: solutions/part4_nonlinear_viscoelasticity/15_solutions.ipynb
-          title: "Sol 15 · K-BKZ and damping functions"
+          title: "Sol 15 · K-BKZ Models"
         - file: solutions/part4_nonlinear_viscoelasticity/16_solutions.ipynb
-          title: "Sol 16 · Differential models"
+          title: "Sol 16 · Differential"
     - title: "Appendices"
       children:
         - file: docs/notation.md
           title: "Notation"
         - file: docs/errata_check.md
-          title: "Independent checks"
+          title: "Independent Checks"
         - file: docs/references.md
           title: "References"
 site:
